@@ -4,7 +4,7 @@
 // 部署依赖 Jenkins 容器内的三个宿主机挂载（缺一个会直接报错退出，不会静默成功）：
 //   /deploy/youpin       <- 宿主机 /var/www/youpin        （用户端站根 + 商家端 /macher/）
 //   /deploy/youpin-admin <- 宿主机 /var/www/youpin-admin  （管理端 8082 站根）
-//   /deploy/api          <- 宿主机 /opt/youpin            （后端产物 api/dist）
+//   /deploy/api          <- 宿主机 /opt/youpin/api        （后端产物 dist，容器里读同一份）
 //   /var/run/docker.sock <- 宿主机 docker.sock            （重启 api 容器用，无需装 docker CLI）
 pipeline {
     agent any
@@ -200,8 +200,8 @@ pipeline {
                     cp -a backend/dist/. /deploy/youpin-admin/
                     echo "admin/index.html 时间戳: $(date -r /deploy/youpin-admin/index.html)"
 
-                    mkdir -p /deploy/api/api/dist
-                    cp -a shop-admin-server/dist/. /deploy/api/api/dist/
+                    mkdir -p /deploy/api/dist
+                    cp -a shop-admin-server/dist/. /deploy/api/dist/
 
                     echo "--- 重启 api 容器 ---"
                     if [ -S /var/run/docker.sock ]; then
