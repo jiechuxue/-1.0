@@ -13,6 +13,8 @@ pipeline {
     environment {
         // 三端 Vite 构建 + Nest 编译，默认堆内存偶发不够
         NODE_OPTIONS = '--max-old-space-size=4096'
+        // 国内节点直连 npmjs 很慢，走 npmmirror
+        npm_config_registry = 'https://registry.npmmirror.com'
     }
 
     stages {
@@ -24,6 +26,20 @@ pipeline {
                     echo "npm     : $(npm -v  2>/dev/null || echo 未安装)"
                     echo "--- 仓库结构 ---"
                     ls -1
+
+                    if ! command -v node >/dev/null 2>&1; then
+                        echo "=================================================="
+                        echo "ERROR: 当前 Jenkins 节点未安装 Node.js，无法构建"
+                        echo "请在 Jenkins 容器/节点内安装 Node 22 后重试"
+                        echo "=================================================="
+                        exit 1
+                    fi
+                    if ! command -v npm >/dev/null 2>&1; then
+                        echo "=================================================="
+                        echo "ERROR: 找到 node 但没有 npm，Node 安装不完整"
+                        echo "=================================================="
+                        exit 1
+                    fi
                 '''
             }
         }
