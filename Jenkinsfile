@@ -1,8 +1,8 @@
-// 优品商城四端构建 + 自动部署流水线
+// 优品商城五端构建 + 自动部署流水线
 // 仓库根目录下有 4 个独立子项目，各自持有 package.json，必须分别进入子目录构建。
 //
 // 部署依赖 Jenkins 容器内的三个宿主机挂载（缺一个会直接报错退出，不会静默成功）：
-//   /deploy/youpin       <- 宿主机 /var/www/youpin        （用户端站根 + 商家端 /macher/）
+//   /deploy/youpin       <- 宿主机 /var/www/youpin        （用户端站根 + 商家端 /macher/ + APP-H5 /app/）
 //   /deploy/youpin-admin <- 宿主机 /var/www/youpin-admin  （管理端 8082 站根）
 //   /deploy/api          <- 宿主机 /opt/youpin/api        （后端产物 dist，容器里读同一份）
 //   /var/run/docker.sock <- 宿主机 docker.sock            （重启 api 容器用，无需装 docker CLI）
@@ -161,6 +161,27 @@ pipeline {
             }
         }
 
+        stage('构建 APP-H5 phone-h5app') {
+            steps {
+                dir('phone-h5app') {
+                    // uni-app（H5/小程序）：CLI 只能出 H5 产物，APK 必须 HBuilderX 云打包
+                    sh '''
+                        if [ -f package-lock.json ]; then
+                            npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+                        else
+                            npm install --no-audit --no-fund
+                        fi
+                        npm run build:h5
+                    '''
+                }
+            }
+            post {
+                success {
+                    archiveArtifacts artifacts: 'phone-h5app/dist/build/h5/**', allowEmptyArchive: true
+                }
+            }
+        }
+
         stage('部署到线上目录') {
             when {
                 expression { return !params.SKIP_DEPLOY }
@@ -186,20 +207,24 @@ pipeline {
                         exit 1
                     fi
 
-                    echo "===== 2/4 用户端 -> /var/www/youpin ====="
+                    echo "===== 2/5 用户端 -> /var/www/youpin ====="
                     cp -a vue-project/dist/. /deploy/youpin/
                     echo "index.html 时间戳: $(date -r /deploy/youpin/index.html)"
 
-                    echo "===== 3/4 商家端 -> /var/www/youpin/macher ====="
+                    echo "===== 3/5 商家端 -> /var/www/youpin/macher ====="
                     mkdir -p /deploy/youpin/macher
                     cp -a my-vue-app/dist/. /deploy/youpin/macher/
                     echo "macher/index.html 时间戳: $(date -r /deploy/youpin/macher/index.html)"
 
-                    echo "===== 4/4 管理端 + 后端产物 ====="
+                    echo "===== 4/5 管理端 + APP-H5 ====="
                     mkdir -p /deploy/youpin-admin
                     cp -a backend/dist/. /deploy/youpin-admin/
-                    echo "admin/index.html 时间戳: $(date -r /deploy/youpin-admin/index.html)"
 
+                    mkdir -p /deploy/youpin/app
+                    cp -a phone-h5app/dist/build/h5/. /deploy/youpin/app/
+                    echo "app/index.html 时间戳: $(date -r /deploy/youpin/app/index.html)"
+
+                    echo "===== 5/5 后端产物 ====="
                     mkdir -p /deploy/api/dist
                     cp -a shop-admin-server/dist/. /deploy/api/dist/
 
@@ -224,7 +249,7 @@ pipeline {
 
     post {
         success {
-            echo '四端构建 + 部署完成。刷新页面请用 Ctrl+F5 强刷，避免命中旧缓存。'
+            echo '五端构建 + 部署完成。刷新页面请用 Ctrl+F5 强刷，避免命中旧缓存。'
         }
         failure {
             echo '流水线失败：看日志里标 ERROR 的段落。部署阶段失败时线上文件未被改动。'

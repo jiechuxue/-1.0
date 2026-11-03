@@ -1,0 +1,14 @@
+{
+  "versionCode": 101,
+  "versionName": "1.0.1",
+  "minVersionCode": 100,
+  "force": false,
+  "apkUrl": "http://121.40.180.141/uploads/app/youpin-1.0.1.apk",
+  "size": 26476544,
+  "changelog": [
+    "修复订单列表偶发空白",
+    "首页新增限时秒杀入口",
+    "优化商品详情页加载速度"
+  ],
+  "publishedAt": "2026-10-23"
+}
