@@ -82,20 +82,55 @@ export const reverseGeocode = (AMap, lng, lat) =>
         const r = result.regeocode
         const ac = r.addressComponent || {}
         const pois = r.pois || []
+        const street = ac.streetNumber || {}
+        // 门牌号那一段：街道 + 号码，「市->深南大道->5005 号」这样
+        const road = [street.street, street.number].filter(Boolean).join('')
+        // 完整地址串。**formatted_address 偶发为空**（纯边界点 / 无路名的点），
+        // 此时从 addressComponent 逐级拼：省+市+区+街道+门牌，保证详细地址不掉
+        const composed =
+          [ac.province, ac.city, ac.district, ac.township, road].filter(Boolean).join('')
         done({
-          formattedAddress: r.formatted_address || '',
+          formattedAddress: r.formatted_address || composed,
           name: (pois[0] && pois[0].name) || '',
           // 行政区划用高德的权威值，不靠字符串反推
           province: ac.province || '',
           city: ac.city || ac.province || '', // 直辖市返回的 city 常常是空串
           district: ac.district || '',
-          detail: (pois[0] && pois[0].name) || '',
+          // 详细地址优先 POI 名（最具体）；没有 POI 时从区往下拼到门牌号，避免整段丢空
+          detail:
+            (pois[0] && pois[0].name) ||
+            [ac.district, ac.township, road].filter(Boolean).join(''),
         })
       })
     } catch (e) {
       console.warn('[amap] 逆地理编码调用异常:', e && e.message)
       done(null)
     }
+  })
+
+/**
+ * 获取浏览器当前位置的经纬度（navigator.geolocation）。
+ * ⚠ 需要在 HTTPS（或 localhost）下浏览器才会授权定位；拿不到 resolve(null)，
+ *   由调用方提示并让用户改用关键词搜索 / 点地图选点。
+ */
+export const getCurrentPosition = () =>
+  new Promise((resolve) => {
+    if (!navigator || typeof navigator.geolocation?.getCurrentPosition !== 'function') {
+      resolve(null)
+      return
+    }
+    navigator.geolocation.getCurrentPosition(
+      (p) =>
+        resolve({
+          latitude: Number(p.coords.latitude),
+          longitude: Number(p.coords.longitude),
+        }),
+      (err) => {
+        console.warn('[amap] 获取当前定位失败:', err?.code, err?.message)
+        resolve(null)
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    )
   })
 
 /**

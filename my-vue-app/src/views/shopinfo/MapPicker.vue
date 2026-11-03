@@ -16,7 +16,7 @@ import { ref, shallowRef, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Search, Aim } from '@element-plus/icons-vue'
 import { AMAP_ENABLED, DEFAULT_CENTER } from '@/config/amap'
-import { loadAMap, reverseGeocode, geocode } from '@/utils/amap'
+import { loadAMap, reverseGeocode, geocode, getCurrentPosition } from '@/utils/amap'
 import { matchRegion, composeAddress } from '@/utils/address'
 
 const props = defineProps({
@@ -37,6 +37,7 @@ const loadError = ref('')
 
 const keyword = ref('')
 const searching = ref(false)
+const locating = ref(false)
 
 // 选中的点
 const picked = ref({ latitude: null, longitude: null })
@@ -132,6 +133,24 @@ const doSearch = async () => {
   }
 }
 
+/** 「定位到这里」：先取浏览器当前定位，再上图 + 反解析地址 */
+const locateNow = async () => {
+  if (locating.value || !amapRef.value) return
+  locating.value = true
+  try {
+    const pos = await getCurrentPosition()
+    if (!pos) {
+      ElMessage.warning('无法获取当前定位，请检查浏览器定位权限（需 HTTPS / localhost），或改用搜索 / 点地图选点')
+      return
+    }
+    picked.value = { latitude: pos.latitude, longitude: pos.longitude }
+    setMarker(amapRef.value, pos.longitude, pos.latitude)
+    await resolveAddress(pos.longitude, pos.latitude)
+  } finally {
+    locating.value = false
+  }
+}
+
 const initMap = async () => {
   if (inited.value || mapRef.value) return
   if (!AMAP_ENABLED) {
@@ -169,12 +188,23 @@ const initMap = async () => {
       picked.value = { latitude: init.latitude, longitude: init.longitude }
     }
     inited.value = true
+    // 打开地图先定位到当前位置：授权能拿到就走，拿不到就停在已有的坐标/默认中心
+    autoLocate(AMap)
   } catch (e) {
     loadError.value = e?.message || '地图加载失败'
     ElMessage.error(loadError.value)
   } finally {
     loadingMap.value = false
   }
+}
+
+/** 打开地图时的静默自动定位：失败不弹窗，停在当前中心（已有坐标/默认城市） */
+const autoLocate = async (AMap) => {
+  const pos = await getCurrentPosition()
+  if (!AMap || !pos) return
+  picked.value = { latitude: pos.latitude, longitude: pos.longitude }
+  setMarker(AMap, pos.longitude, pos.latitude)
+  await resolveAddress(pos.longitude, pos.latitude)
 }
 
 const destroyMap = () => {
@@ -237,7 +267,9 @@ const confirm = () => {
         :prefix-icon="Search"
         @keyup.enter="doSearch"
       />
-      <el-button type="primary" :icon="Aim" :loading="searching" @click="doSearch">
+      <el-button type="primary" :icon="Aim" :loading="locating" @click="locateNow"
+        title="获取浏览器当前位置（需授权定位）"
+      >
         定位到这里
       </el-button>
     </div>
