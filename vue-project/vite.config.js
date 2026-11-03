@@ -2,15 +2,15 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { resolve } from 'path'
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   plugins: [vue()],
   resolve: {
     alias: {
       '@': resolve(__dirname, 'src')
     }
   },
-  // 生产环境基础路径：根路径
-  base: '/',
+  // 生产构建放在 /youpin/ 子路径；本地 dev 仍用根路径，开发习惯不变
+  base: command === 'build' ? '/youpin/' : '/',
   server: {
     proxy: {
       '/api': {
@@ -33,4 +33,4 @@ export default defineConfig({
       ignored: ['**/*.tmp', '**/*.tmpdir/**', '**/.vite/**']
     }
   }
-})
+}))

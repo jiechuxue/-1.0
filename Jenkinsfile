@@ -2,7 +2,7 @@
 // 仓库根目录下有 4 个独立子项目，各自持有 package.json，必须分别进入子目录构建。
 //
 // 部署依赖 Jenkins 容器内的三个宿主机挂载（缺一个会直接报错退出，不会静默成功）：
-//   /deploy/youpin       <- 宿主机 /var/www/youpin        （用户端站根 + 商家端 /macher/ + APP-H5 /app/）
+//   /deploy/youpin       <- 宿主机 /var/www/youpin        （URL: /youpin/ 用户端 + /youpin/macher/ 商家端 + /youpin/app/ APP-H5）
 //   /deploy/youpin-admin <- 宿主机 /var/www/youpin-admin  （管理端 8082 站根）
 //   /deploy/api          <- 宿主机 /opt/youpin/api        （后端产物 dist，容器里读同一份）
 //   /var/run/docker.sock <- 宿主机 docker.sock            （重启 api 容器用，无需装 docker CLI）
@@ -207,11 +207,11 @@ pipeline {
                         exit 1
                     fi
 
-                    echo "===== 2/5 用户端 -> /var/www/youpin ====="
+                    echo "===== 2/5 用户端 -> /var/www/youpin  (URL /youpin/) ====="
                     cp -a vue-project/dist/. /deploy/youpin/
                     echo "index.html 时间戳: $(date -r /deploy/youpin/index.html)"
 
-                    echo "===== 3/5 商家端 -> /var/www/youpin/macher ====="
+                    echo "===== 3/5 商家端 -> /var/www/youpin/macher  (URL /youpin/macher/) ====="
                     mkdir -p /deploy/youpin/macher
                     cp -a my-vue-app/dist/. /deploy/youpin/macher/
                     echo "macher/index.html 时间戳: $(date -r /deploy/youpin/macher/index.html)"
@@ -222,7 +222,7 @@ pipeline {
 
                     mkdir -p /deploy/youpin/app
                     cp -a phone-h5app/dist/build/h5/. /deploy/youpin/app/
-                    echo "app/index.html 时间戳: $(date -r /deploy/youpin/app/index.html)"
+                    echo "app/index.html 时间戳: $(date -r /deploy/youpin/app/index.html)  (URL /youpin/app/)"
 
                     echo "===== 5/5 后端产物 ====="
                     mkdir -p /deploy/api/dist

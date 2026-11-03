@@ -1,8 +1,9 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { resolve } from 'path'
-export default defineConfig({
-  base: '/macher/',
+export default defineConfig(({ command }) => ({
+  // 生产构建放在 /youpin/macher/ 子路径；本地 dev 仍用 /macher/
+  base: command === 'build' ? '/youpin/macher/' : '/macher/',
   plugins: [vue()],
   resolve: {
     alias: {
@@ -31,4 +32,4 @@ export default defineConfig({
       }
     }
   }
-})
+}))

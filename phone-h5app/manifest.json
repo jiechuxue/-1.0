@@ -181,10 +181,10 @@
     "quickapp" : {},
     /* H5 端配置：地图选点走的是高德，key 不填的话只能手动填地址 */
     "h5" : {
-        /* 部署在 80 端口的 /app/ 子路径下：base 必须和 nginx 的 location /app/ 一致。
+        /* 部署在 80 端口的 /youpin/app/ 子路径下：base 必须和 nginx 的 location /youpin/app/ 一致。
            不配这一项，index.html 里引用的是 /assets/...（站根），挂到子路径会 404 白屏。 */
         "router" : {
-            "base" : "/app/"
+            "base" : "/youpin/app/"
         },
         "sdkConfigs" : {
             "maps" : {
