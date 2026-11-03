@@ -2,8 +2,11 @@
 // 仓库根目录下有 4 个独立子项目，各自持有 package.json，必须分别进入子目录构建。
 //
 // 部署依赖 Jenkins 容器内的三个宿主机挂载（缺一个会直接报错退出，不会静默成功）：
-//   /deploy/youpin       <- 宿主机 /var/www/youpin        （URL: /youpin/ 用户端 + /youpin/macher/ 商家端 + /youpin/app/ APP-H5）
-//   /deploy/youpin-admin <- 宿主机 /var/www/youpin-admin  （管理端 8082 站根）
+//   /deploy/youpin       <- 宿主机 /var/www/youpin
+//        user/    用户端    -> http://ip/youpin/user/
+//        admin/   管理端    -> http://ip/youpin/admin/   （原 8082 独立端口，已并入 80）
+//        macher/  商家端    -> http://ip/youpin/macher/
+//        app/     APP-H5    -> http://ip/youpin/app/
 //   /deploy/api          <- 宿主机 /opt/youpin/api        （后端产物 dist，容器里读同一份）
 //   /var/run/docker.sock <- 宿主机 docker.sock            （重启 api 容器用，无需装 docker CLI）
 pipeline {
@@ -190,9 +193,9 @@ pipeline {
                 sh '''
                     set -eu
 
-                    echo "===== 1/4 检查挂载 ====="
+                    echo "===== 1/5 检查挂载 ====="
                     MISSING=0
-                    for d in /deploy/youpin /deploy/youpin-admin /deploy/api; do
+                    for d in /deploy/youpin /deploy/api; do
                         if [ -d "$d" ]; then
                             echo "OK      $d"
                         else
@@ -207,22 +210,24 @@ pipeline {
                         exit 1
                     fi
 
-                    echo "===== 2/5 用户端 -> /var/www/youpin  (URL /youpin/) ====="
-                    cp -a vue-project/dist/. /deploy/youpin/
-                    echo "index.html 时间戳: $(date -r /deploy/youpin/index.html)"
+                    echo "===== 2/5 用户端 -> /var/www/youpin/user ====="
+                    mkdir -p /deploy/youpin/user
+                    cp -a vue-project/dist/. /deploy/youpin/user/
+                    echo "user/index.html 时间戳: $(date -r /deploy/youpin/user/index.html)"
 
-                    echo "===== 3/5 商家端 -> /var/www/youpin/macher  (URL /youpin/macher/) ====="
+                    echo "===== 3/5 商家端 -> /var/www/youpin/macher ====="
                     mkdir -p /deploy/youpin/macher
                     cp -a my-vue-app/dist/. /deploy/youpin/macher/
                     echo "macher/index.html 时间戳: $(date -r /deploy/youpin/macher/index.html)"
 
-                    echo "===== 4/5 管理端 + APP-H5 ====="
-                    mkdir -p /deploy/youpin-admin
-                    cp -a backend/dist/. /deploy/youpin-admin/
+                    echo "===== 4/5 管理端 -> /var/www/youpin/admin + APP-H5 -> /app ====="
+                    mkdir -p /deploy/youpin/admin
+                    cp -a backend/dist/. /deploy/youpin/admin/
+                    echo "admin/index.html 时间戳: $(date -r /deploy/youpin/admin/index.html)"
 
                     mkdir -p /deploy/youpin/app
                     cp -a phone-h5app/dist/build/h5/. /deploy/youpin/app/
-                    echo "app/index.html 时间戳: $(date -r /deploy/youpin/app/index.html)  (URL /youpin/app/)"
+                    echo "app/index.html 时间戳: $(date -r /deploy/youpin/app/index.html)"
 
                     echo "===== 5/5 后端产物 ====="
                     mkdir -p /deploy/api/dist

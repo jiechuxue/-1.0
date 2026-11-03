@@ -146,7 +146,8 @@ const routes = [
 ]
 
 const router = createRouter({
-  history: createWebHistory(),
+  // 跟随 vite base：生产为 /youpin/admin/，本地 dev 为 /
+  history: createWebHistory(import.meta.env.BASE_URL),
   routes
 })
 

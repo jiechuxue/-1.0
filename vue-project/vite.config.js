@@ -9,8 +9,8 @@ export default defineConfig(({ command }) => ({
       '@': resolve(__dirname, 'src')
     }
   },
-  // 生产构建放在 /youpin/ 子路径；本地 dev 仍用根路径，开发习惯不变
-  base: command === 'build' ? '/youpin/' : '/',
+  // 生产构建放在 /youpin/user/ 子路径；本地 dev 仍用根路径，开发习惯不变
+  base: command === 'build' ? '/youpin/user/' : '/',
   server: {
     proxy: {
       '/api': {
