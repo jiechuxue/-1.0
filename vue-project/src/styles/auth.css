@@ -1,0 +1,498 @@
+/* ==========================================================================
+   认证页（登录 / 注册 / 找回密码）共用样式
+   ==========================================================================
+   为什么是全局样式文件而不是各页面的 <style scoped>：
+   左侧品牌栏与右侧表单的骨架由 AuthShell.vue 提供，但**表单字段是各页面写在自己的
+   template 里的（插槽内容）**。scoped 样式的作用域属性只会加到"本组件模板里写的元素"上，
+   插槽内容带的是父组件的 scoped 属性，所以子组件的 scoped 样式**管不到插槽里的字段**，
+   除非到处写 :deep()。这里统一用 `.auth-` 前缀的普通类名，由 AuthShell 引入，
+   只在认证路由被访问时才加载（Vite 会把它切成独立 chunk）。
+
+   颜色一律走 src/style.css 里的设计令牌，不再出现写死的 #409eff
+   （原登录页用的是 Element 默认蓝，和全站 --brand: #0066ff 不是同一个色）。
+   ========================================================================== */
+
+/* ---------- 页面外壳 ---------- */
+.auth-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 32px 24px;
+  background:
+    radial-gradient(1100px 520px at 8% -10%, rgba(0, 102, 255, 0.13), transparent 62%),
+    radial-gradient(860px 460px at 104% 108%, rgba(77, 148, 255, 0.14), transparent 60%),
+    var(--bg-page);
+}
+
+.auth-shell {
+  display: grid;
+  grid-template-columns: 480px minmax(0, 1fr);
+  width: 100%;
+  max-width: 940px;
+  overflow: hidden;
+  background: var(--bg-card);
+  border-radius: 20px;
+  box-shadow: 0 24px 64px rgba(15, 35, 80, 0.14);
+  animation: auth-rise 0.42s cubic-bezier(0.22, 0.8, 0.3, 1) both;
+}
+
+@keyframes auth-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+/* ---------- 左侧品牌栏 ---------- */
+.auth-brand {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 44px 40px 36px;
+  color: #fff;
+  background: linear-gradient(155deg, #0052d9 0%, var(--brand) 46%, #3d8bff 100%);
+}
+
+/* 两层光晕做纵深，比纯渐变耐看，也不依赖任何图片资源 */
+.auth-brand-glow {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.auth-brand-glow-a {
+  top: -96px;
+  right: -118px;
+  width: 320px;
+  height: 320px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 68%);
+}
+
+.auth-brand-glow-b {
+  bottom: -104px;
+  left: -96px;
+  width: 268px;
+  height: 268px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0) 70%);
+}
+
+.auth-brand > *:not(.auth-brand-glow) {
+  position: relative;
+}
+
+.auth-brand-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  align-self: flex-start;
+}
+
+.auth-brand-mark {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--brand);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.auth-brand-name {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+
+.auth-brand-title {
+  margin-top: 44px;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.auth-brand-desc {
+  margin-top: 12px;
+  font-size: 13.5px;
+  line-height: 1.75;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.auth-brand-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 30px;
+}
+
+.auth-brand-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.auth-brand-list .el-icon {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22);
+  font-size: 12px;
+}
+
+.auth-brand-foot {
+  margin-top: auto;
+  padding-top: 32px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+/* ---------- 右侧表单区 ---------- */
+.auth-panel {
+  display: flex;
+  flex-direction: column;
+  padding: 44px 42px 36px;
+}
+
+.auth-panel-head h1 {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--text-1);
+  letter-spacing: 0.5px;
+}
+
+.auth-panel-head p {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--text-3);
+}
+
+.auth-form {
+  margin-top: 26px;
+}
+
+/* ---------- 登录方式切换（密码 / 验证码） ---------- */
+/* 分段控件而不是 el-tabs：这里只有两个选项、且切换后不换页，
+   用带下划线的标签页会显得过重，也容易和下方表单的标签抢视觉。 */
+.auth-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 24px;
+  padding: 4px;
+  background: var(--bg-page);
+  border-radius: 10px;
+}
+
+/* 紧跟切换条的 el-form 不要再叠一次 26px，否则面板上半部分空得厉害 */
+.auth-tabs + .auth-form {
+  margin-top: 20px;
+}
+
+.auth-tab {
+  height: 38px;
+  font-size: 14px;
+  color: var(--text-2);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.auth-tab:hover {
+  color: var(--brand);
+}
+
+.auth-tab.active {
+  font-weight: 600;
+  color: var(--brand);
+  background: var(--bg-card);
+  box-shadow: 0 2px 8px rgba(15, 35, 80, 0.08);
+}
+
+/* ---------- 验证码输入行 ---------- */
+.auth-code-row {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+}
+
+/* el-input 默认 width:100%，在 flex 行里要显式放开收缩，否则按钮会被挤扁 */
+.auth-code-row .el-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.auth-code-btn {
+  flex: 0 0 112px;
+  height: 40px; /* 与 size="large" 的输入框等高 */
+  padding: 0 10px;
+  font-size: 13px;
+  color: var(--brand);
+  white-space: nowrap;
+  background: var(--brand-soft);
+  border: 1px solid rgba(0, 102, 255, 0.2);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.auth-code-btn:hover:not(:disabled) {
+  color: #fff;
+  background: var(--brand);
+  border-color: var(--brand);
+}
+
+.auth-code-btn:disabled {
+  color: var(--text-3);
+  cursor: not-allowed;
+  background: var(--bg-page);
+  border-color: var(--border);
+}
+
+/* 协议说明：字号比正文再小一档，避免和「立即注册」抢注意力 */
+.auth-tip {
+  margin-top: 14px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--text-3);
+}
+
+.auth-tip-strong {
+  color: var(--text-2);
+}
+
+/* 「记住账号 / 忘记密码」一行 */
+.auth-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: -2px 0 22px;
+}
+
+.auth-link {
+  padding: 0;
+  color: var(--brand);
+  font-size: 13px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.auth-link:hover {
+  color: var(--brand-hover);
+  text-decoration: underline;
+}
+
+.auth-caps {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--warning);
+}
+
+.auth-submit {
+  width: 100%;
+  height: 46px;
+  font-size: 16px;
+  letter-spacing: 2px;
+  border-radius: 10px;
+  border: none;
+  background: linear-gradient(135deg, var(--brand), #4d94ff);
+  box-shadow: 0 8px 20px rgba(0, 102, 255, 0.22);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.auth-submit:hover:not(.is-loading) {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 26px rgba(0, 102, 255, 0.3);
+  filter: brightness(1.04);
+}
+
+/* 次要动作按钮：白底描边 */
+.auth-submit--ghost {
+  color: var(--text-2);
+  background: #fff;
+  border: 1px solid var(--border-strong);
+  box-shadow: none;
+}
+
+.auth-submit--ghost:hover {
+  color: var(--brand);
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  box-shadow: none;
+}
+
+.auth-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.auth-panel-foot {
+  margin-top: 26px;
+  font-size: 13px;
+  text-align: center;
+  color: var(--text-3);
+}
+
+/* 说明型提示块（找回密码页用它替代一个「假表单」） */
+.auth-note {
+  padding: 18px 20px;
+  border: 1px solid rgba(0, 102, 255, 0.16);
+  border-radius: var(--radius-lg);
+  background: var(--brand-soft);
+}
+
+.auth-note-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--brand);
+}
+
+.auth-note ol {
+  margin: 12px 0 0;
+  padding-left: 18px;
+  list-style: decimal;
+}
+
+.auth-note li {
+  font-size: 13px;
+  line-height: 1.85;
+  color: var(--text-2);
+}
+
+.auth-note li + li {
+  margin-top: 6px;
+}
+
+/* ---------- Element Plus 覆盖 ---------- */
+/* 作用域锚在 .auth-shell 上，避免影响全站其它页面的同名组件 */
+
+.auth-shell .el-form-item {
+  margin-bottom: 20px;
+}
+
+.auth-shell .el-form-item__label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+  line-height: 1.6;
+}
+
+.auth-shell .el-input__wrapper {
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px var(--border-strong) inset;
+  transition: box-shadow 0.22s ease;
+}
+
+.auth-shell .el-input__wrapper:hover {
+  box-shadow: 0 0 0 1px var(--brand) inset;
+}
+
+.auth-shell .el-input__wrapper.is-focus {
+  box-shadow:
+    0 0 0 1px var(--brand) inset,
+    0 0 0 4px var(--brand-soft);
+}
+
+.auth-shell .el-input__inner {
+  font-size: 15px;
+}
+
+.auth-shell .el-input__prefix,
+.auth-shell .el-input__suffix {
+  color: var(--text-3);
+}
+
+.auth-shell .el-checkbox__label {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+/* 行内校验提示字号跟正文一致，别太抢眼 */
+.auth-shell .el-form-item__error {
+  padding-top: 4px;
+  font-size: 12px;
+}
+
+/* 报错文案是绝对定位的（不占文档流），出错的项要额外留出空间，
+   否则它会贴到下一个字段的 label 上 */
+.auth-shell .el-form-item.is-error {
+  margin-bottom: 26px;
+}
+
+/* ---------- 响应式 ---------- */
+
+/* 平板 / 手机：品牌栏改为顶部横幅，隐藏次要文案，卡片贴边 */
+@media (max-width: 900px) {
+  .auth-page {
+    align-items: flex-start;
+    padding: 0;
+    background: var(--bg-card);
+  }
+
+  .auth-shell {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 520px;
+    border-radius: 0;
+    box-shadow: none;
+    animation: none;
+  }
+
+  .auth-brand {
+    padding: 26px 24px 24px;
+    border-radius: 0 0 18px 18px;
+  }
+
+  .auth-brand-title {
+    margin-top: 20px;
+    font-size: 20px;
+  }
+
+  .auth-brand-desc {
+    display: none;
+  }
+
+  .auth-brand-list,
+  .auth-brand-foot {
+    display: none;
+  }
+
+  .auth-panel {
+    padding: 28px 22px 40px;
+  }
+
+  .auth-panel-head h1 {
+    font-size: 21px;
+  }
+}
+
+@media (max-width: 380px) {
+  .auth-panel {
+    padding: 24px 16px 36px;
+  }
+
+  .auth-page .auth-row {
+    flex-wrap: wrap;
+  }
+}

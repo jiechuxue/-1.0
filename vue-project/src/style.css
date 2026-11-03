@@ -1,0 +1,211 @@
+/* ==========================================================================
+   全局基础样式
+   在 main.js 中于 element-plus 样式之后引入，用于承载 reset 与设计令牌
+   ========================================================================== */
+
+:root {
+  /* 品牌色 */
+  --brand: #2563eb;
+  --brand-strong: #1d4ed8;
+  --brand-hover: #3b82f6;
+  --brand-soft: rgba(37, 99, 235, 0.10);
+  --brand-glow: rgba(37, 99, 235, 0.18);
+
+  /* 语义色 */
+  --price: #ef4444;
+  --promo: #e53935;
+  --success: #10b981;
+  --warning: #f59e0b;
+
+  /* 文字层级 */
+  --text-1: #111827;
+  --text-2: #475569;
+  --text-3: #94a3b8;
+
+  /* 背景与描边 */
+  --bg-page: linear-gradient(180deg, #f3f7ff 0%, #f8fafc 100%);
+  --bg-card: rgba(255, 255, 255, 0.9);
+  --bg-card-strong: #ffffff;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+
+  /* 圆角 */
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 18px;
+  --radius-pill: 999px;
+
+  /* 阴影 */
+  --shadow-card: 0 10px 30px rgba(15, 23, 42, 0.06);
+  --shadow-hover: 0 18px 40px rgba(37, 99, 235, 0.12);
+  --shadow-header: 0 6px 20px rgba(15, 23, 42, 0.08);
+
+  /* 布局 */
+  --page-max: 1680px;
+  --page-pad: 24px;
+
+  /* 层级 */
+  --z-header: 100;
+}
+
+/* ===== 深色主题：html.dark 时覆盖设计令牌（element-plus 组件变量由 dark/css-vars.css 处理） ===== */
+html.dark {
+  --brand: #3b82f6;
+  --brand-strong: #2563eb;
+  --brand-hover: #60a5fa;
+  --brand-soft: rgba(59, 130, 246, 0.16);
+  --brand-glow: rgba(59, 130, 246, 0.26);
+
+  --price: #f87171;
+  --promo: #ef4444;
+  --success: #34d399;
+  --warning: #fbbf24;
+
+  --text-1: #e5e7eb;
+  --text-2: #9ca3af;
+  --text-3: #6b7280;
+
+  --bg-page: linear-gradient(180deg, #0b1120 0%, #111827 100%);
+  --bg-card: rgba(17, 24, 39, 0.9);
+  --bg-card-strong: #111827;
+  --border: #1f2937;
+  --border-strong: #374151;
+
+  --shadow-card: 0 10px 30px rgba(0, 0, 0, 0.4);
+  --shadow-hover: 0 18px 40px rgba(0, 0, 0, 0.5);
+  --shadow-header: 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg-page);
+  color: var(--text-1);
+  font-family: system-ui, -apple-system, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background-attachment: fixed;
+}
+
+#app {
+  min-height: 100vh;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+figure {
+  margin: 0;
+}
+
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+img {
+  max-width: 100%;
+  display: block;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* 按钮默认样式清空：项目内大量可点击元素改用 button 以获得键盘可达性 */
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+/* 键盘可见焦点 */
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+/* 页面内容容器：统一左右留白与最大宽度 */
+.page-container {
+  width: 100%;
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding: 0 var(--page-pad);
+}
+
+/* 通用区块标题 */
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 24px 0 16px;
+}
+
+.section-head h2 {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text-1);
+  letter-spacing: -0.02em;
+}
+
+.section-head .count {
+  font-size: 13px;
+  color: var(--text-2);
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  padding: 6px 10px;
+}
+
+/* 滚动条（桌面端 WebKit） */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.15);
+  border-radius: var(--radius-pill);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.28);
+}
+
+/* 减少动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media (max-width: 1024px) {
+  :root {
+    --page-pad: 16px;
+  }
+}

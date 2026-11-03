@@ -1,0 +1,684 @@
+/* ============================================================
+   全局主题（theme.css）
+   统一各页面的圆角、阴影、间距与 Element Plus 组件质感。
+   页面级 scoped 样式只负责「这个页面特有的东西」，
+   通用观感一律收在这里，避免各页面各写一套。
+   ============================================================ */
+
+:root {
+  /* 圆角 */
+  --app-radius-sm: 8px;
+  --app-radius: 10px;
+  --app-radius-lg: 14px;
+  --app-radius-xl: 16px;
+
+  /* 颜色 */
+  --app-primary: #2563eb;
+  --app-primary-light: #409eff;
+  --app-primary-soft: #eef4ff;
+  --app-bg: #f5f7fa;
+  --app-surface: #ffffff;
+  --app-border: #e8edf5;
+  --app-border-soft: #f0f3f8;
+  --app-text: #1f2937;
+  --app-text-regular: #5b6472;
+  --app-text-muted: #909399;
+
+  /* 阴影 */
+  --app-shadow-sm: 0 2px 10px rgba(15, 23, 42, 0.05);
+  --app-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+  --app-shadow-lg: 0 18px 44px rgba(15, 23, 42, 0.14);
+
+  /* Element Plus 主色跟随主题 */
+  --el-color-primary: #2563eb;
+  --el-color-primary-light-3: #4b7ff0;
+  --el-color-primary-light-5: #7ba2f5;
+  --el-color-primary-light-7: #abc3f9;
+  --el-color-primary-light-8: #c3d4fb;
+  --el-color-primary-light-9: #eef4ff;
+  --el-border-radius-base: 9px;
+}
+
+/* ===== 字体大小档位 =====
+   「标准」= 项目原本的尺寸（base 14px，与 Element Plus 默认一致）。
+   由布局右上角「设置」面板切换，档位 class 加在 <html> 上（fs-small / fs-base / fs-large）。
+   ⚠ 页面里写字号一律用 var(--app-fs-*)，写死 px 就不会跟着档位变。
+   派生规则：xxs -3 / xs -2 / sm -1 / base / md +1 / lg +2 / xl +4 / xxl +8 / display +12 */
+:root {
+  --app-fs-base: 14px;
+  --app-fs-xxs: calc(var(--app-fs-base) - 3px);
+  --app-fs-xs: calc(var(--app-fs-base) - 2px);
+  --app-fs-sm: calc(var(--app-fs-base) - 1px);
+  --app-fs-md: calc(var(--app-fs-base) + 1px);
+  --app-fs-lg: calc(var(--app-fs-base) + 2px);
+  --app-fs-xl: calc(var(--app-fs-base) + 4px);
+  --app-fs-xxl: calc(var(--app-fs-base) + 8px);
+  --app-fs-display: calc(var(--app-fs-base) + 12px);
+
+  /* Element Plus 的字号与控件高度跟着档位走 */
+  --el-font-size-extra-small: var(--app-fs-xs);
+  --el-font-size-small: var(--app-fs-sm);
+  --el-font-size-base: var(--app-fs-base);
+  --el-font-size-medium: var(--app-fs-lg);
+  --el-font-size-large: var(--app-fs-xl);
+  --el-font-size-extra-large: var(--app-fs-xxl);
+}
+
+html.fs-small {
+  --app-fs-base: 13px;
+  --el-component-size: 30px;
+}
+
+html.fs-base {
+  --app-fs-base: 14px;
+}
+
+html.fs-large {
+  --app-fs-base: 16px;
+  --el-component-size: 36px;
+}
+
+/* 大档字变宽，而表格列宽是按标准档定的 —— 内边距收一点，避免单元格折行 */
+html.fs-large .el-table .cell {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  color: var(--app-text);
+  background: var(--app-bg);
+  font-size: var(--app-fs-base);
+  font-family: 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Helvetica, Arial,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ===== 滚动条 ===== */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: #d5dce8;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #bfc9da;
+}
+
+/* ===== 按钮：统一圆角与动效 ===== */
+.el-button {
+  border-radius: var(--app-radius-sm);
+  font-weight: 500;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease,
+    border-color 0.18s ease;
+}
+
+.el-button:not(.is-link):not(.is-text):not(.is-disabled):active {
+  transform: translateY(1px);
+}
+
+.el-button--primary:not(.is-link):not(.is-disabled):hover {
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.24);
+}
+
+.el-button--success:not(.is-link):not(.is-disabled):hover {
+  box-shadow: 0 6px 16px rgba(103, 194, 58, 0.24);
+}
+
+.el-button--danger:not(.is-link):not(.is-disabled):hover {
+  box-shadow: 0 6px 16px rgba(245, 108, 108, 0.24);
+}
+
+/* 链接式按钮（表格操作列用得多）字重略提高，避免太细看不清 */
+.el-button.is-link {
+  font-weight: 500;
+  padding: 0 4px;
+}
+
+.el-button.is-link + .el-button.is-link {
+  margin-left: 6px;
+}
+
+/* ===== 输入类控件 ===== */
+.el-input__wrapper,
+.el-textarea__inner,
+.el-select__wrapper {
+  border-radius: var(--app-radius-sm);
+  transition: box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.el-input__wrapper,
+.el-select__wrapper {
+  box-shadow: 0 0 0 1px var(--app-border) inset;
+}
+
+.el-input__wrapper:hover,
+.el-select__wrapper:hover {
+  box-shadow: 0 0 0 1px #a9cdf7 inset;
+}
+
+.el-input__wrapper.is-focus,
+.el-select__wrapper.is-focused {
+  box-shadow: 0 0 0 1px var(--app-primary) inset, 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.el-form-item__label {
+  color: #4b5563;
+  font-weight: 500;
+}
+
+/* ===== 表格 ===== */
+.el-table {
+  border-radius: var(--app-radius-sm);
+  color: var(--app-text-regular);
+}
+
+.el-table th.el-table__cell {
+  background: #fafbfd !important;
+  color: #5b6472;
+  font-weight: 600;
+}
+
+.el-table td.el-table__cell,
+.el-table th.el-table__cell {
+  border-bottom: 1px solid var(--app-border-soft);
+}
+
+.el-table--border .el-table__cell {
+  border-right: 1px solid var(--app-border-soft);
+}
+
+.el-table--border,
+.el-table--group {
+  border-color: var(--app-border-soft);
+}
+
+.el-table__body tr:hover > td.el-table__cell {
+  background: #f7faff !important;
+}
+
+.el-table__empty-text {
+  color: var(--app-text-muted);
+}
+
+/* ===== 分页 ===== */
+.el-pagination {
+  --el-pagination-button-bg-color: #f4f7fb;
+  font-weight: 500;
+}
+
+.el-pagination.is-background .el-pager li,
+.el-pagination.is-background .btn-prev,
+.el-pagination.is-background .btn-next {
+  border-radius: var(--app-radius-sm);
+  background: #f4f7fb;
+  color: #5b6472;
+  transition: all 0.18s ease;
+}
+
+.el-pagination.is-background .el-pager li:hover,
+.el-pagination.is-background .btn-prev:hover,
+.el-pagination.is-background .btn-next:hover {
+  background: #e6eefb;
+  color: var(--app-primary);
+}
+
+.el-pagination.is-background .el-pager li.is-active {
+  background: var(--app-primary);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+}
+
+/* ===== 弹窗（teleport 到 body，只有全局样式能稳定命中）===== */
+.el-dialog {
+  border-radius: var(--app-radius-xl);
+  overflow: hidden;
+  box-shadow: var(--app-shadow-lg);
+}
+
+.el-dialog__header {
+  margin-right: 0;
+  padding: 18px 24px 16px;
+  border-bottom: 1px solid var(--app-border-soft);
+}
+
+.el-dialog__headerbtn {
+  top: 16px;
+  right: 16px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  transition: background 0.2s ease;
+}
+
+.el-dialog__headerbtn:hover {
+  background: #f2f5f9;
+}
+
+.el-dialog__headerbtn:hover .el-dialog__close {
+  color: var(--app-primary);
+}
+
+.el-dialog__title {
+  color: var(--app-text);
+  font-size: var(--app-fs-lg);
+  font-weight: 600;
+}
+
+.el-dialog__body {
+  padding: 22px 24px;
+  color: var(--app-text-regular);
+}
+
+.el-dialog__footer {
+  padding: 16px 24px 20px;
+  border-top: 1px solid var(--app-border-soft);
+}
+
+.el-dialog__footer .el-button {
+  min-width: 88px;
+}
+
+/* 抽屉 */
+.el-drawer {
+  border-radius: 0 var(--app-radius-lg) var(--app-radius-lg) 0;
+}
+
+/* 确认框 */
+.el-message-box {
+  border-radius: var(--app-radius-lg);
+  padding-bottom: 8px;
+}
+
+.el-message-box__title {
+  font-weight: 600;
+  color: var(--app-text);
+}
+
+/* 提示 / 通知 */
+.el-message {
+  border-radius: var(--app-radius);
+  box-shadow: var(--app-shadow);
+}
+
+.el-notification {
+  border-radius: var(--app-radius-lg);
+}
+
+/* ===== 标签 ===== */
+.el-tag {
+  border-radius: 6px;
+  font-weight: 500;
+}
+
+/* ===== 描述列表 ===== */
+.el-descriptions {
+  border-radius: var(--app-radius-sm);
+  overflow: hidden;
+}
+
+.el-descriptions__label.el-descriptions__cell.is-bordered-label {
+  background: #f8fafc;
+  color: #5b6472;
+  font-weight: 500;
+}
+
+/* ===== 空状态 ===== */
+.el-empty__description p {
+  color: var(--app-text-muted);
+}
+
+/* ===== 下拉菜单 ===== */
+.el-dropdown-menu__item {
+  border-radius: 6px;
+  margin: 2px 6px;
+}
+
+.el-dropdown-menu__item:hover {
+  background: var(--app-primary-soft);
+  color: var(--app-primary);
+}
+
+/* ===== 通用页面容器（各页面统一 20px 内边距 + 浅灰底）===== */
+.app-page {
+  padding: 20px;
+  min-height: 100%;
+  box-sizing: border-box;
+}
+
+/* 通用白色面板 */
+.app-panel {
+  background: var(--app-surface);
+  border-radius: var(--app-radius-lg);
+  padding: 20px;
+  box-shadow: var(--app-shadow-sm);
+  transition: box-shadow 0.28s ease;
+}
+
+.app-panel:hover {
+  box-shadow: var(--app-shadow);
+}
+
+/* 面板标题：蓝色竖条 */
+.app-panel-title {
+  position: relative;
+  padding-left: 11px;
+  font-size: var(--app-fs-lg);
+  font-weight: 600;
+  color: var(--app-text);
+}
+
+.app-panel-title::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #4facfe, var(--app-primary));
+}
+
+/* ===== 通用数量标签（列表页的「xx总数 N」）=====
+   各页共用，别再各写一套；数字用 <b> 包裹即可放大 */
+.total-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--app-primary-soft);
+  color: var(--app-primary-light);
+  font-size: var(--app-fs-sm);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.total-chip b {
+  margin: 0 2px;
+  font-size: var(--app-fs-lg);
+}
+
+/* ===== 界面设置弹层（头像旁的齿轮）=====
+   内容被 teleport 到 body，scoped 样式命中不了，只能写在全局 */
+.admin-setting-popper.el-popover.el-popper {
+  padding: 0;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-xl);
+  box-shadow: var(--app-shadow-lg);
+  --el-popover-padding: 0;
+}
+
+/* 箭头：跟弹层同底色同描边，避免白色箭头压在头部上露出接缝。
+   ⚠ 必须带 `.el-popper.is-light` 前缀 —— Element 的规则是
+   `.el-popper.is-light > .el-popper__arrow:before`，少一级就盖不过 */
+.admin-setting-popper.el-popper.is-light .el-popper__arrow::before {
+  background: var(--app-surface);
+  border-color: var(--app-border);
+}
+
+.admin-setting-popper .setting-panel {
+  padding: 0;
+}
+
+/* --- 头部：渐变徽标 + 标题 + 说明 --- */
+.admin-setting-popper .setting-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px 13px;
+  border-bottom: 1px solid var(--app-border-soft);
+  /* 顶部圆角自己画：弹层不能 overflow:hidden，否则会把箭头一起裁掉 */
+  border-radius: calc(var(--app-radius-xl) - 1px) calc(var(--app-radius-xl) - 1px) 0 0;
+}
+
+.admin-setting-popper .setting-head-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  color: #fff;
+  background: linear-gradient(135deg, #60a5fa, #2563eb);
+  box-shadow: 0 6px 14px rgba(37, 99, 235, 0.28);
+}
+
+.admin-setting-popper .setting-head-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.admin-setting-popper .setting-head-text strong {
+  font-size: var(--app-fs-md);
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--app-text);
+}
+
+.admin-setting-popper .setting-head-text em {
+  font-style: normal;
+  font-size: var(--app-fs-xs);
+  line-height: 1.15;
+  color: var(--app-text-muted);
+}
+
+/* --- 分组：浅底小卡片 --- */
+.admin-setting-popper .setting-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+}
+
+.admin-setting-popper .setting-group {
+  padding: 12px;
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius-lg);
+  background: #f7f9fd;
+}
+
+.admin-setting-popper .setting-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 9px;
+  font-size: var(--app-fs-sm);
+  font-weight: 600;
+  color: var(--app-text);
+}
+
+.admin-setting-popper .setting-label > .el-icon {
+  color: var(--app-primary-light);
+}
+
+.admin-setting-popper .setting-label em {
+  margin-left: auto;
+  font-style: normal;
+  font-weight: 400;
+  font-size: var(--app-fs-xs);
+  color: var(--app-text-muted);
+}
+
+/* --- 底部提示 --- */
+.admin-setting-popper .setting-tip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 11px 16px 13px;
+  border-top: 1px solid var(--app-border-soft);
+  font-size: var(--app-fs-xs);
+  color: var(--app-text-muted);
+}
+
+.admin-setting-popper .setting-tip .el-icon {
+  color: var(--app-primary-light);
+}
+
+/* --- 选项按钮：白底描边小卡片，选中态改柔和蓝（不再是实心蓝块）--- */
+.admin-setting-popper .setting-radios {
+  display: flex;
+  width: 100%;
+  gap: 8px;
+  /* Element 的 radio-group 自带 align-items:center，会让三个按钮各高各矮；
+     改回 stretch，最短的「小」也撑到和「大」一样高 */
+  align-items: stretch;
+}
+
+.admin-setting-popper .setting-radios .el-radio-button {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+
+.admin-setting-popper .setting-radios .el-radio-button__inner {
+  width: 100%;
+  padding: 9px 4px 8px;
+  /* 内容贴底排：按钮等高后，字号预览变大的那个只向上长，
+     三块卡片的文字行始终落在同一条水平线上 */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: center;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius);
+  background: var(--app-surface);
+  color: var(--app-text-regular);
+  /* Element 默认用 outline 画外圈描边，这里改用 border，避免出现双层边 */
+  outline: none;
+  transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+}
+
+.admin-setting-popper .setting-radios .el-radio-button__inner:hover {
+  color: var(--app-primary);
+  border-color: var(--app-primary-light);
+  background: #fbfdff;
+}
+
+/* 键盘可达性：上面把 outline 关了，这里给键盘焦点补回外圈 */
+.admin-setting-popper .setting-radios
+  .el-radio-button__original-radio:focus-visible
+  + .el-radio-button__inner {
+  outline: 2px solid var(--app-primary-light);
+  outline-offset: 1px;
+}
+
+/* 选中态：Element 原选择器带 `:not(:disabled) +` 前缀，特异性比我这条高，
+   必须照抄它的结构才盖得住（否则会保持默认的实心蓝底白字） */
+.admin-setting-popper .setting-radios
+  .el-radio-button.is-active
+  .el-radio-button__original-radio:not(:disabled)
+  + .el-radio-button__inner {
+  color: var(--app-primary);
+  background: var(--app-primary-soft);
+  border-color: var(--app-primary-light);
+}
+
+/* 禁用态：必须显式写回，否则会被上面的白底规则覆盖成「看着能点」 */
+.admin-setting-popper .setting-radios
+  .el-radio-button__original-radio:disabled
+  + .el-radio-button__inner {
+  color: var(--app-text-muted);
+  background: #f7f8fa;
+  border-color: var(--app-border-soft);
+}
+
+.admin-setting-popper .setting-radios
+  .el-radio-button__original-radio:disabled:checked
+  + .el-radio-button__inner {
+  color: var(--app-text-muted);
+  background: #eef1f6;
+}
+
+/* --- 选项内容一：字号预览的「A」---
+   用 em 而不是 var(--app-fs-*)：档位之间只差 1~2px，
+   直接照搬真实字号三种预览看着一样大，失去预览意义，故把差距放大 */
+.admin-setting-popper .opt-glyph {
+  display: block;
+  /* ⚠ 别在这里写 height: 1.45em 之类的写法 —— em 按「元素自己的字号」算，
+     三个预览的字号本来就不同，设完仍然是三个高度，对齐不了（已实测踩过） */
+  margin-bottom: 4px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.admin-setting-popper .opt-glyph--sm {
+  font-size: 0.82em;
+  opacity: 0.72;
+}
+
+.admin-setting-popper .opt-glyph--base {
+  font-size: 1em;
+}
+
+.admin-setting-popper .opt-glyph--lg {
+  font-size: 1.38em;
+}
+
+/* --- 选项内容二：布局迷你示意图（currentColor 让它随选中色变蓝）--- */
+.admin-setting-popper .layout-mock {
+  position: relative;
+  display: block;
+  width: 26px;
+  height: 18px;
+  margin: 0 0 5px;
+  border: 1.5px solid currentColor;
+  border-radius: 5px;
+  opacity: 0.6;
+  transition: opacity 0.2s ease;
+}
+
+.admin-setting-popper .layout-mock b {
+  position: absolute;
+  display: block;
+  background: currentColor;
+}
+
+.admin-setting-popper .layout-mock--side b {
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  border-radius: 3px 0 0 3px;
+}
+
+.admin-setting-popper .layout-mock--top b {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 6px;
+  border-radius: 3px 3px 0 0;
+}
+
+.admin-setting-popper .setting-radios .el-radio-button.is-active .layout-mock,
+.admin-setting-popper .setting-radios .el-radio-button__inner:hover .layout-mock {
+  opacity: 1;
+}
+
+.admin-setting-popper .opt-text {
+  display: block;
+  font-size: var(--app-fs-sm);
+}

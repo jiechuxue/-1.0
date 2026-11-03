@@ -1,0 +1,15 @@
+node_modules
+dist
+dist.old*
+.git
+.gitignore
+coverage
+.env
+.env.*
+!.env.example
+*.log
+*.sql
+docs
+.workbuddy
+Dockerfile
+.dockerignore

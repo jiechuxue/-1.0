@@ -1,0 +1,58 @@
+# 依赖
+node_modules/
+.pnp/
+.pnp.js
+
+# 构建产物与旧产物备份
+dist/
+dist-ssr/
+dist.old*/
+dist-*/
+build/
+build.old*/
+output/
+*.local
+
+# 环境变量（含密钥，不入库；.env.example 模板保留）
+.env
+.env.local
+.env.*.local
+
+# 日志
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.build.log
+.build-check.log
+.dev-server.log
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+
+# 缓存
+.vite/
+.cache/
+coverage/
+.nyc_output/
+*.tsbuildinfo
+.eslintcache
+
+# 运行时上传的附件（本地数据，不入库）
+uploads/
+
+# 工具本地配置与临时目录
+.claude/
+.workbuddy/
+.image-backup/
+
+# 压缩包（源码已解压入库，不再重复提交）
+*.rar
+*.zip
+*.7z
