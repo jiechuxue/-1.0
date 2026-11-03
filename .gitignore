@@ -18,9 +18,8 @@ output/
 .env.local
 .env.*.local
 
-# 日志
+# 日志（注意：不能写 logs/，否则会连 src/views/logs 这类源码目录一起忽略）
 *.log
-logs/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
