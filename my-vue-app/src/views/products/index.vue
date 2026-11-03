@@ -549,6 +549,38 @@ const handleBatchShelfUpdate = async (nextStatus) => {
   }
 }
 
+const batchDeleting = ref(false)
+
+const handleBatchDelete = async () => {
+  const rows = selectedRows.value
+  if (batchDeleting.value || !rows.length) return
+  try {
+    await ElMessageBox.confirm(
+      `确定删除选中的 ${rows.length} 件商品吗？删除后不可恢复，请谨慎操作。`,
+      '批量删除确认',
+      { type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  batchDeleting.value = true
+  try {
+    const results = await Promise.allSettled(
+      rows.map((row) => deleteProduct(row.id))
+    )
+    const succeeded = results.filter((result) => result.status === 'fulfilled').length
+    const failed = results.length - succeeded
+    if (failed) {
+      ElMessage.warning(`删除完成：成功 ${succeeded} 件，失败 ${failed} 件`)
+    } else {
+      ElMessage.success(`删除成功 ${succeeded} 件`)
+    }
+    await fetchList()
+  } finally {
+    batchDeleting.value = false
+  }
+}
+
 const handleDelete = (row) => {
   ElMessageBox.confirm(
     `确定删除商品「${row.name}」吗？`,
@@ -1405,6 +1437,12 @@ onMounted(fetchList)
             :disabled="!selectedRows.length"
             @click="handleBatchShelfUpdate('off')"
           >批量下架</el-button>
+          <el-button
+            type="danger"
+            :loading="batchDeleting"
+            :disabled="!selectedRows.length"
+            @click="handleBatchDelete"
+          >批量删除</el-button>
           <span v-if="selectedRows.length" class="selection-count">已选 {{ selectedRows.length }} 件</span>
         </template>
       </div>
