@@ -17,8 +17,8 @@ pipeline {
     }
 
     environment {
-        // 三端 Vite 构建 + Nest 编译，默认堆内存偶发不够
-        NODE_OPTIONS = '--max-old-space-size=4096'
+        // 服务器总内存只有 1.9G，堆开到 4096 必被内核 OOM 杀掉；2048 + 2G swap 才稳
+        NODE_OPTIONS = '--max-old-space-size=2048'
         // 国内节点直连 npmjs 很慢，走 npmmirror
         npm_config_registry = 'https://registry.npmmirror.com'
         // api 容器名（docker compose 默认命名：项目名-服务名-序号）
