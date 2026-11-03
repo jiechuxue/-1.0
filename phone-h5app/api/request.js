@@ -63,7 +63,7 @@ const LAN_HOST = '192.168.10.22'
 //      - 微信小程序强制 https 合法域名 —— 当前 MP_HOST 是 http 裸 IP，
 //        只有「开发者工具勾了不校验合法域名」的开发版能用，正式版必挂
 //    拿到域名并备案通过后，把下面这行换成 `https://app.你的域名.com` 即可
-const PROD_ORIGIN = 'http://121.40.180.141'
+const PROD_ORIGIN = 'http://124.220.92.169'
 
 // 小程序用的地址（当前无域名，先跟 APP 共用 IP；有域名后换成 https）
 const MP_HOST = PROD_ORIGIN

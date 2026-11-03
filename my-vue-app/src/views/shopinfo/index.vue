@@ -206,15 +206,6 @@ onMounted(load)
       </div>
       <div class="hero-badge">
         <span v-if="form.nickname" class="hero-name">{{ form.nickname }}</span>
-        <el-button
-          type="primary"
-          class="hero-save"
-          :loading="saving"
-          :icon="CircleCheck"
-          @click="save"
-        >
-          保存店铺信息
-        </el-button>
       </div>
     </header>
 
@@ -455,18 +446,6 @@ onMounted(load)
   color: #fff;
 }
 
-.hero-save {
-  border: none;
-  border-radius: 10px;
-  font-weight: 700;
-  background: #fff;
-  color: #2f80ed;
-}
-.hero-save:hover,
-.hero-save:focus {
-  background: #f2f7ff;
-  color: #1e6bd6;
-}
 
 /* ---------- 表单卡片 ---------- */
 .form-card {
