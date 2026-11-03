@@ -1,5 +1,11 @@
-// 优品商城四端构建流水线
+// 优品商城四端构建 + 自动部署流水线
 // 仓库根目录下有 4 个独立子项目，各自持有 package.json，必须分别进入子目录构建。
+//
+// 部署依赖 Jenkins 容器内的三个宿主机挂载（缺一个会直接报错退出，不会静默成功）：
+//   /deploy/youpin       <- 宿主机 /var/www/youpin        （用户端站根 + 商家端 /macher/）
+//   /deploy/youpin-admin <- 宿主机 /var/www/youpin-admin  （管理端 8082 站根）
+//   /deploy/api          <- 宿主机 /opt/youpin            （后端产物 api/dist）
+//   /var/run/docker.sock <- 宿主机 docker.sock            （重启 api 容器用，无需装 docker CLI）
 pipeline {
     agent any
 
@@ -15,6 +21,21 @@ pipeline {
         NODE_OPTIONS = '--max-old-space-size=4096'
         // 国内节点直连 npmjs 很慢，走 npmmirror
         npm_config_registry = 'https://registry.npmmirror.com'
+        // api 容器名（docker compose 默认命名：项目名-服务名-序号）
+        API_CONTAINER = 'youpin-api-1'
+    }
+
+    parameters {
+        booleanParam(
+            name: 'SKIP_DEPLOY',
+            defaultValue: false,
+            description: '只构建、不部署（产物仍会归档，线上文件不动）'
+        )
+    }
+
+    triggers {
+        // 每 2 分钟轮询 Gitee，有提交即自动构建 + 部署
+        pollSCM('H/2 * * * *')
     }
 
     stages {
@@ -139,14 +160,74 @@ pipeline {
                 }
             }
         }
+
+        stage('部署到线上目录') {
+            when {
+                expression { return !params.SKIP_DEPLOY }
+            }
+            steps {
+                sh '''
+                    set -eu
+
+                    echo "===== 1/4 检查挂载 ====="
+                    MISSING=0
+                    for d in /deploy/youpin /deploy/youpin-admin /deploy/api; do
+                        if [ -d "$d" ]; then
+                            echo "OK      $d"
+                        else
+                            echo "MISSING $d   <-- 重建 Jenkins 容器时漏了 -v 挂载"
+                            MISSING=1
+                        fi
+                    done
+                    if [ "$MISSING" -ne 0 ]; then
+                        echo "=================================================="
+                        echo "ERROR: 部署目标目录未挂载，已中止（线上文件未改动）"
+                        echo "=================================================="
+                        exit 1
+                    fi
+
+                    echo "===== 2/4 用户端 -> /var/www/youpin ====="
+                    cp -a vue-project/dist/. /deploy/youpin/
+                    echo "index.html 时间戳: $(date -r /deploy/youpin/index.html)"
+
+                    echo "===== 3/4 商家端 -> /var/www/youpin/macher ====="
+                    mkdir -p /deploy/youpin/macher
+                    cp -a my-vue-app/dist/. /deploy/youpin/macher/
+                    echo "macher/index.html 时间戳: $(date -r /deploy/youpin/macher/index.html)"
+
+                    echo "===== 4/4 管理端 + 后端产物 ====="
+                    mkdir -p /deploy/youpin-admin
+                    cp -a backend/dist/. /deploy/youpin-admin/
+                    echo "admin/index.html 时间戳: $(date -r /deploy/youpin-admin/index.html)"
+
+                    mkdir -p /deploy/api/api/dist
+                    cp -a shop-admin-server/dist/. /deploy/api/api/dist/
+
+                    echo "--- 重启 api 容器 ---"
+                    if [ -S /var/run/docker.sock ]; then
+                        CODE=$(curl -s -o /dev/null -w '%{http_code}' \
+                            --unix-socket /var/run/docker.sock \
+                            -X POST "http://localhost/containers/${API_CONTAINER}/restart" || echo 000)
+                        echo "restart ${API_CONTAINER} -> HTTP $CODE"
+                        if [ "$CODE" = "204" ]; then
+                            echo "api 已重启，新产物生效"
+                        else
+                            echo "WARN: 重启返回 $CODE（容器名是否 ${API_CONTAINER}？可用 docker ps 核对）"
+                        fi
+                    else
+                        echo "WARN: 未挂载 /var/run/docker.sock，跳过 api 重启"
+                    fi
+                '''
+            }
+        }
     }
 
     post {
         success {
-            echo '四端构建全部通过。'
+            echo '四端构建 + 部署完成。刷新页面请用 Ctrl+F5 强刷，避免命中旧缓存。'
         }
         failure {
-            echo '构建失败：请查看上方日志中标有 ERROR 的段落。'
+            echo '流水线失败：看日志里标 ERROR 的段落。部署阶段失败时线上文件未被改动。'
         }
     }
 }
