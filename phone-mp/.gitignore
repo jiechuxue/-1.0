@@ -79,3 +79,6 @@ Desktop.ini
 auto-imports.d.ts
 components.d.ts
 *.local
+
+# 调试探针残留（本地临时用，不提交）
+qa-probe.txt
