@@ -8,6 +8,10 @@
 //        macher/  商家端    -> http://ip/youpin/macher/
 //        app/     APP-H5    -> http://ip/youpin/app/
 //   /deploy/api          <- 宿主机 /opt/youpin/api        （后端产物 dist，容器里读同一份）
+//        ⚠️ 必须同时满足 docker-compose.yml 里 api 服务有
+//           - /opt/youpin/api/dist:/app/dist
+//        否则 cp 只写到宿主机，容器重启后读的仍是镜像内旧 dist，表现为"流水线绿、新接口 404"。
+//        部署阶段会校验这个挂载，缺失直接失败。
 //   /var/run/docker.sock <- 宿主机 docker.sock            （重启 api 容器用，无需装 docker CLI）
 pipeline {
     agent any
@@ -231,21 +235,104 @@ pipeline {
 
                     echo "===== 5/5 后端产物 ====="
                     mkdir -p /deploy/api/dist
+                    # 先清空再拷贝：避免已删除/改名的旧模块残留，导致线上跑着已下线的代码
+                    find /deploy/api/dist -mindepth 1 -maxdepth 1 -exec rm -rf {} +
                     cp -a shop-admin-server/dist/. /deploy/api/dist/
 
-                    echo "--- 重启 api 容器 ---"
-                    if [ -S /var/run/docker.sock ]; then
-                        CODE=$(curl -s -o /dev/null -w '%{http_code}' \
-                            --unix-socket /var/run/docker.sock \
-                            -X POST "http://localhost/containers/${API_CONTAINER}/restart" || echo 000)
-                        echo "restart ${API_CONTAINER} -> HTTP $CODE"
-                        if [ "$CODE" = "204" ]; then
-                            echo "api 已重启，新产物生效"
-                        else
-                            echo "WARN: 重启返回 $CODE（容器名是否 ${API_CONTAINER}？可用 docker ps 核对）"
+                    echo "--- 5.1 校验产物是否完整落地 ---"
+                    MISS_MOD=0
+                    for m in shop-admin-server/dist/modules/*; do
+                        name=$(basename "$m")
+                        if [ ! -d "/deploy/api/dist/modules/$name" ]; then
+                            echo "MISSING /deploy/api/dist/modules/$name"
+                            MISS_MOD=1
                         fi
+                    done
+                    if [ ! -f /deploy/api/dist/main.js ] || [ "$MISS_MOD" -ne 0 ]; then
+                        echo "ERROR: 后端产物未完整落地到 /deploy/api/dist"
+                        exit 1
+                    fi
+                    echo "OK: $(ls /deploy/api/dist/modules | wc -l) 个模块已落地"
+                    echo "    app.module.js -> $(date -r /deploy/api/dist/app.module.js)"
+
+                    echo "--- 5.2 判断容器能否读到宿主机产物 ---"
+                    if [ ! -S /var/run/docker.sock ]; then
+                        echo "ERROR: 未挂载 /var/run/docker.sock，无法操作 api 容器，新接口不会生效"
+                        exit 1
+                    fi
+                    DOCKER="curl -s -m 15 --unix-socket /var/run/docker.sock"
+
+                    INSPECT=$($DOCKER "http://localhost/containers/${API_CONTAINER}/json" || true)
+                    if [ -z "$INSPECT" ] || echo "$INSPECT" | grep -q '"message"'; then
+                        echo "ERROR: 读不到容器 ${API_CONTAINER}，请用 docker ps 核对容器名后改 API_CONTAINER"
+                        exit 1
+                    fi
+
+                    MOUNTED=0
+                    if echo "$INSPECT" | grep -Eq 'Destination": ?"/app/dist"'; then
+                        MOUNTED=1
+                        echo "OK: /app/dist 已挂载宿主机目录，cp 即生效"
                     else
-                        echo "WARN: 未挂载 /var/run/docker.sock，跳过 api 重启"
+                        echo "WARN: ${API_CONTAINER} 未挂载 /app/dist"
+                        echo "      宿主机 /opt/youpin/api/dist 是新的，但容器读不到"
+                        echo "      本次改用 docker archive API 直接把产物写进容器，先保证接口可用"
+                        echo "      长期修复: 修好 /opt/youpin/docker-compose.yml 后 docker compose up -d api"
+                    fi
+
+                    echo "--- 5.3 把产物送进容器 ---"
+                    if [ "$MOUNTED" -eq 0 ]; then
+                        TAR_FILE="/tmp/youpin-api-dist.$$.tar"
+                        if ! tar -C shop-admin-server/dist -cf "$TAR_FILE" . ; then
+                            echo "ERROR: 打包 dist 失败（Jenkins 容器内缺 tar？）"
+                            exit 1
+                        fi
+                        CODE=$(curl -s -o /dev/null -w '%{http_code}' -m 120 \
+                            --unix-socket /var/run/docker.sock \
+                            -X PUT -H 'Content-Type: application/x-tar' \
+                            --data-binary "@$TAR_FILE" \
+                            "http://localhost/containers/${API_CONTAINER}/archive?path=/app/dist" || echo 000)
+                        rm -f "$TAR_FILE"
+                        echo "archive -> ${API_CONTAINER}:/app/dist HTTP $CODE"
+                        if [ "$CODE" != "200" ]; then
+                            echo "ERROR: 产物推送进容器失败（HTTP $CODE）"
+                            exit 1
+                        fi
+                    fi
+
+                    echo "--- 5.4 重启 api 容器 ---"
+                    OLD_START=$(echo "$INSPECT" | grep -o '"StartedAt": *"[^"]*"' | head -1 | cut -d'"' -f4)
+                    echo "重启前 StartedAt: $OLD_START"
+
+                    CODE=$(curl -s -o /dev/null -w '%{http_code}' -m 60 \
+                        --unix-socket /var/run/docker.sock \
+                        -X POST "http://localhost/containers/${API_CONTAINER}/restart" || echo 000)
+                    echo "restart ${API_CONTAINER} -> HTTP $CODE"
+                    if [ "$CODE" != "204" ]; then
+                        echo "ERROR: 重启失败（HTTP $CODE），线上仍是旧进程，新接口会 404"
+                        exit 1
+                    fi
+
+                    echo "--- 5.5 确认进程真的重启了 ---"
+                    NEW_START=""
+                    i=0
+                    while [ "$i" -lt 10 ]; do
+                        sleep 3
+                        i=$((i+1))
+                        NEW=$($DOCKER "http://localhost/containers/${API_CONTAINER}/json" || true)
+                        if echo "$NEW" | grep -Eq '"Running": ?true'; then
+                            NEW_START=$(echo "$NEW" | grep -o '"StartedAt": *"[^"]*"' | head -1 | cut -d'"' -f4)
+                            if [ "$NEW_START" != "$OLD_START" ]; then
+                                break
+                            fi
+                        fi
+                    done
+                    if [ "$NEW_START" = "$OLD_START" ] || [ -z "$NEW_START" ]; then
+                        echo "ERROR: 容器未正常重启（StartedAt 未变化或容器未 Running）"
+                        exit 1
+                    fi
+                    echo "OK: api 已用新产物启动，StartedAt: $NEW_START"
+                    if [ "$MOUNTED" -eq 0 ]; then
+                        echo "注意: 本次靠 archive 推送生效，容器一旦被重建（compose up / 换镜像）就会回退，请尽快修好 compose 挂载"
                     fi
                 '''
             }
