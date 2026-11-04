@@ -1,0 +1,81 @@
+# ---------- 依赖 ----------
+node_modules/
+.pnpm-store/
+.yarn/
+
+# ---------- uni-app 构建产物 ----------
+# HBuilderX 与 CLI 项目的统一输出目录
+unpackage/
+dist/
+build/
+
+# ---------- 本地验证临时目录 ----------
+# 沙箱编译副本、截图、临时驱动脚本；.workbuddy/memory 要保留
+.workbuddy/tmp/
+
+# HBuilderX 工程专属目录
+.hbuilderx/
+.hbuilder/
+
+# ---------- 小程序 / App 本地配置 ----------
+# 微信开发者工具私有配置（含本地路径、编译设置）
+project.private.config.json
+# 支付宝 / 字节等平台的本地私有配置
+*.private.config.json
+# 微信开发者工具缓存
+miniprogram_npm/
+.wxcloud/
+
+# ---------- App 打包签名文件（含私钥，绝对不能提交）----------
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+*.apk
+*.aab
+*.ipa
+*.wgt
+
+# ---------- 环境变量 ----------
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# ---------- 日志 ----------
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ---------- 测试 / 覆盖率 ----------
+coverage/
+.nyc_output/
+*.lcov
+
+# ---------- 编辑器 / 系统 ----------
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ---------- 缓存 ----------
+.cache/
+.eslintcache
+.stylelintcache
+.uni-app-cache/
+
+# ---------- 其他 ----------
+auto-imports.d.ts
+components.d.ts
+*.local

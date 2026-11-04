@@ -1,0 +1,221 @@
+{
+    "name" : "优品商城移动端",
+    "appid" : "__UNI__B59F50C",
+    "description" : "教育类商城APP",
+    "versionName" : "1.0.0",
+    "versionCode" : "100",
+    "transformPx" : false,
+    /* 5+App特有相关 */
+    "app-plus" : {
+        "usingComponents" : true,
+        "nvueStyleCompiler" : "uni-app",
+        "compilerVersion" : 3,
+        "splashscreen" : {
+            "alwaysShowBeforeRender" : true,
+            "waiting" : true,
+            "autoclose" : true,
+            "delay" : 0
+        },
+        /* 模块配置 */
+        "modules" : {
+            /* 地图选点（原生地图）需要这个模块；不打包 App 就不用管 */
+            "Maps" : {},
+            "Geolocation" : {},
+            /* 微信一键登录（APP 登录页那个绿色按钮）依赖它：uni.login({provider:'weixin'})
+               ⚠ 光勾选模块不够，云打包时还必须在 HBuilderX「App模块配置 → OAuth → 微信登录」
+                 填入**微信开放平台·移动应用**的 AppID / AppSecret（不是小程序的 appid）；
+                 没填的话点微信按钮会直接报「微信授权失败」。 */
+            "OAuth" : {}
+        },
+        /* 应用发布信息 */
+        "distribute" : {
+            /* android打包配置 */
+            "android" : {
+                /* ⚠⚠ 包名：云端打包必填。
+                   高德「Android 平台」的 Key 必须绑定这个包名，所以打第一版之前就要定死。
+                   一旦装上真机 / 绑了高德 Key / 上架过，**就不要再改** ——
+                   改了等于换了一个 App：老用户收不到升级，高德 Key 立刻失效。 */
+                "packagename" : "com.youpin.mall",
+                /* 版本门槛：
+                   targetSdkVersion ≥ 28 才是「默认禁止明文 HTTP」的起点，
+                   写成 30 既是当前主流兼容线，也让下面的 usesCleartextTraffic 有明确语义。
+                   （不写这两行，云端打包用的是 HBuilderX 内部默认值，版本不可控，
+                     排查「为什么这台手机能连、那台不能连」时会被坑得很惨。） */
+                "minSdkVersion" : 21,
+                "targetSdkVersion" : 30,
+                /* 只打 ARM：真机全是 ARM，x86 / x86_64 只给模拟器用，带上只是让包变大一倍 */
+                "abiFilters" : [ "armeabi-v7a", "arm64-v8a" ],
+                /* ⚠⚠ 内测临时开关：允许明文 HTTP 请求
+                   没域名时靠它才能访问 http://121.40.180.141 的接口；
+                   正式上架（尤其华为/小米等商店合规自查）前必须删除或改为 false。
+
+                   ⚠ 注意：这个字段**不在 uni-app 官方文档的 android 节点字段表里**，
+                     属于云端打包「能识别但不作保证」的写法，且有反馈说 4.85 版本
+                     清单合并会失效。所以打完包**必须解包验证**（见 CONFIG 说明文档）：
+                       unzip -p 你的.apk AndroidManifest.xml | sed 's/\x00//g' | grep -i cleartext
+                     没查到就这样改用 AndroidManifest 注入的写法：
+                       "manifest" : { "application" : { "android:usesCleartextTraffic" : "true" } } */
+                "usesCleartextTraffic" : true,
+                "permissions" : [
+                    /* ==== 定位：地址页高德选点 / 门店距离 必需 ====
+                       原配置里**一条定位权限都没有**，配了 Geolocation 和 Maps 模块却申请不到定位，
+                       uni.getLocation 在真机上会直接失败（或只拿到上一次缓存的位置）。*/
+                    "<uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\"/>",
+                    "<uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\"/>",
+                    /* ==== 相机 / 上传凭证、头像 ==== */
+                    "<uses-permission android:name=\"android.permission.CAMERA\"/>",
+                    "<uses-feature android:name=\"android.hardware.camera\"/>",
+                    "<uses-feature android:name=\"android.hardware.camera.autofocus\"/>",
+                    "<uses-permission android:name=\"android.permission.FLASHLIGHT\"/>",
+                    /* ==== 网络状态：断网提示、切换网络重连 ==== */
+                    "<uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\"/>",
+                    "<uses-permission android:name=\"android.permission.CHANGE_NETWORK_STATE\"/>",
+                    "<uses-permission android:name=\"android.permission.ACCESS_WIFI_STATE\"/>",
+                    "<uses-permission android:name=\"android.permission.CHANGE_WIFI_STATE\"/>",
+                    /* ==== 设备信息：uni-app 取设备标识会用到 ==== */
+                    "<uses-permission android:name=\"android.permission.READ_PHONE_STATE\"/>",
+                    /* ==== 杂项 ==== */
+                    "<uses-permission android:name=\"android.permission.VIBRATE\"/>",
+                    "<uses-permission android:name=\"android.permission.WAKE_LOCK\"/>"
+                ]
+            },
+            /* ==== 已删除的四条，以及为什么删 ====
+                       MOUNT_UNMOUNT_FILESYSTEMS  API 29 起已废弃，声明了也不生效
+                       READ_LOGS                  签名级权限，普通应用永远拿不到；
+                                                  华为等商店自查会按「申请系统级权限」打回
+                       GET_ACCOUNTS               读账号列表，属于隐私权限，本项目用不到
+                       WRITE_SETTINGS             改系统设置要跳系统页单独授权，本项目用不到
+                       内测阶段删掉没风险；你要是遇到某个插件报权限缺失，再加回来即可。*//* ios打包配置 */
+            "ios" : {
+                "dSYMs" : false
+            },
+            /* ⚠ 如果哪天要打 iOS 包：iOS 的 ATS 同样拦 http，
+                   需要在这里补 ats 例外，否则和 Android 一样连不上。
+                   这块字段官方文档我没找到明确条目，等真要打 iOS 时再单独确认，不凭猜写进来。 *//* SDK配置 */
+            "sdkConfigs" : {
+                /* App 打包用的高德 key（服务平台要选「Android 平台」/「iOS 平台」）*/
+                "maps" : {
+                    "amap" : {
+                        /* ⚠⚠⚠ 这两个现在填的是**错的**，必须先换掉再打包 ⚠⚠⚠
+                           下面这两个值 093fc2c86ef10d0ef53ef93b0f96ad6e 和 h5.sdkConfigs.maps.amap.key 一模一样，
+                           也就是把「Web端(JS API)」的 Key 拿去当 Android / iOS 的 Key 用了。
+
+                           高德 Key 是**按平台强绑定**的，不可跨平台复用：
+                             Web端(JS API)  → 校验页面域名（Referer 白名单）
+                             Android        → 校验「包名 + 签名 SHA1」
+                             iOS            → 校验 Bundle ID
+                           拿 Web Key 去调原生地图 SDK，返回的错误码是
+                             10009 USERKEY_PLAT_NOMATCH  「请求key与绑定平台不符」
+                           或 10008 INVALID_USER_SCODE   「key 绑定的 SHA1/包名与 SDK 不一致」
+                           表现为：H5 上选点一切正常，一进 App 地图就白屏 / 报 invalid key。
+
+                           正确做法：高德控制台 → 应用管理 → 新建**独立应用**（比如「优品商城-App」）
+                           → 添加 Key → 服务平台选「Android 平台」→ 绑定包名 com.youpin.mall
+                           → 绑定 SHA1（云打包用 DCloud 公共证书的 SHA1，在 DCloud「Android 签名证书」文档可查）
+                           → 拿到新 key 填到 appkey_android；
+                           iOS 同理再建一个「iOS 平台」的 Key，绑定 Bundle ID，填 appkey_ios。 */
+                        "appkey_ios" : "TODO_换成iOS平台的Key",
+                        "appkey_android" : "TODO_换成Android平台的Key"
+                    }
+                },
+                "geolocation" : {
+                    "system" : {
+                        "__platform__" : [ "ios", "android" ]
+                    }
+                }
+            },
+            "icons" : {
+                /* ⚠ unpackage 是 HBuilderX 的**构建输出目录**，项目清理、换机、git 忽略都容易把它弄丢，
+                   弄丢后云打包直接报「图标文件不存在」，而且报错位置很靠后，白等几分钟。
+                   建议：把 app/ 这整个图标目录挪到项目根下的 static/icons/app/，
+                   然后把这四行 + iOS 那些路径里的 "unpackage/res/icons/" 全换成 "static/icons/"
+                   （static 目录会被原样拷进打包产物，是最稳的放图标位置）。
+
+                   改之前请先确认文件真的在（在项目根目录执行）：
+                     dir unpackage\res\icons\app
+                   必须看到 icon_72x72 / 96x96 / 144x144 / 192x192 和 iOS 那一套都能对上。*/
+                "android" : {
+                    "hdpi" : "C:/Users/Lenovo/Desktop/毕设/优品商城/APP图标/icon_72x72.png",
+                    "xhdpi" : "C:/Users/Lenovo/Desktop/毕设/优品商城/APP图标/icon_96x96.png",
+                    "xxhdpi" : "C:/Users/Lenovo/Desktop/毕设/优品商城/APP图标/icon_144x144.png",
+                    "xxxhdpi" : "C:/Users/Lenovo/Desktop/毕设/优品商城/APP图标/icon_192x192.png"
+                },
+                "ios" : {
+                    "appstore" : "C:/Users/Lenovo/Desktop/毕设/优品商城/APP图标/icon_1024x1024.png",
+                    "iphone" : {
+                        "app@2x" : "C:/Users/Lenovo/Desktop/毕设/优品商城/APP图标/icon_ios_120x120.png",
+                        "app@3x" : "C:/Users/Lenovo/Desktop/毕设/优品商城/APP图标/icon_ios_180x180.png",
+                        "spotlight@2x" : "C:/Users/Lenovo/Desktop/毕设/优品商城/APP图标/icon_ios_80x80.png",
+                        "spotlight@3x" : "C:/Users/Lenovo/Desktop/毕设/优品商城/APP图标/icon_ios_120x120.png",
+                        "settings@2x" : "C:/Users/Lenovo/Desktop/毕设/优品商城/APP图标/icon_ios_58x58.png",
+                        "settings@3x" : "C:/Users/Lenovo/Desktop/毕设/优品商城/APP图标/icon_ios_87x87.png",
+                        "notification@2x" : "C:/Users/Lenovo/Desktop/毕设/优品商城/APP图标/icon_ios_40x40.png",
+                        "notification@3x" : "C:/Users/Lenovo/Desktop/毕设/优品商城/APP图标/icon_ios_60x60.png"
+                    },
+                    "ipad" : {
+                        "app" : "C:/Users/Lenovo/Desktop/毕设/优品商城/APP图标/icon_ios_76x76.png",
+                        "app@2x" : "C:/Users/Lenovo/Desktop/毕设/优品商城/APP图标/icon_ios_152x152.png",
+                        "proapp@2x" : "C:/Users/Lenovo/Desktop/毕设/优品商城/APP图标/icon_ios_167x167.png",
+                        "spotlight" : "C:/Users/Lenovo/Desktop/毕设/优品商城/APP图标/icon_ios_40x40.png",
+                        "spotlight@2x" : "C:/Users/Lenovo/Desktop/毕设/优品商城/APP图标/icon_ios_80x80.png",
+                        "settings" : "C:/Users/Lenovo/Desktop/毕设/优品商城/APP图标/icon_ios_29x29.png",
+                        "settings@2x" : "C:/Users/Lenovo/Desktop/毕设/优品商城/APP图标/icon_ios_58x58.png",
+                        "notification" : "C:/Users/Lenovo/Desktop/毕设/优品商城/APP图标/icon_ios_20x20.png",
+                        "notification@2x" : "C:/Users/Lenovo/Desktop/毕设/优品商城/APP图标/icon_ios_40x40.png"
+                    }
+                }
+            }
+        }
+    },
+    /* 快应用特有相关 */
+    "quickapp" : {},
+    /* H5 端配置：地图选点走的是高德，key 不填的话只能手动填地址 */
+    "h5" : {
+        "sdkConfigs" : {
+            "maps" : {
+                "amap" : {
+                    /* 高德开放平台 → 应用管理 → 新建应用 → 添加 Key → 服务平台选「Web端(JS API)」
+                       这一条的 key 是**对的**，H5 端继续用它，不要换成 App 的 key */
+                    "key" : "093fc2c86ef10d0ef53ef93b0f96ad6e",
+                    /* 2021-12-02 之后申请的 Key 必须配套「安全密钥」，在同一个应用详情里能看到 */
+                    "securityJsCode" : "6a110aa124b56ac4ff9b3a17c0588598"
+                }
+            }
+        }
+    },
+    /* 小程序特有相关 */
+    "mp-weixin" : {
+        "appid" : "wx257619d96efc672c",
+        "setting" : {
+            "urlCheck" : false
+        },
+        "usingComponents" : true,
+        /* 地图选点（uni.chooseLocation）属于隐私接口，2022 年起微信要求显式声明，不声明调用会直接失败 */
+        "requiredPrivateInfos" : [ "chooseLocation", "getLocation" ],
+        /* ⚠ 店铺页「查看地址」用的是 uni.openLocation，它不走 requiredPrivateInfos，
+             要的是下面这个位置权限声明。**缺了小程序里点「查看地址」会直接报「未授权」**。
+             scope.userLocation 的 desc 是用户看到的授权弹窗文案，别写得太含糊。 */
+        "permission" : {
+            "scope.userLocation" : {
+                "desc" : "用于计算您到门店的距离，并在地图中打开门店位置"
+            }
+        }
+    },
+    "mp-alipay" : {
+        "usingComponents" : true
+    },
+    "mp-baidu" : {
+        "usingComponents" : true
+    },
+    "mp-toutiao" : {
+        "usingComponents" : true
+    },
+    "vueVersion" : "3",
+    "locale" : "zh-Hans",
+    "fallbackLocale" : "zh-Hans",
+    "app-harmony" : {
+        "distribute" : {
+            "deviceTypes" : [ "phone", "tablet" ]
+        }
+    }
+}

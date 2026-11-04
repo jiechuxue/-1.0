@@ -3233,6 +3233,137 @@
         ]
       }
     },
+    "/api/brands": {
+      "get": {
+        "description": "返回已审核通过的品牌字典供商家选择；若带登录态，额外带回该用户自己待审核的品牌",
+        "operationId": "BrandsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Brand"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "品牌列表（公开）",
+        "tags": [
+          "Brands"
+        ]
+      },
+      "post": {
+        "operationId": "BrandsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBrandDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Brand"
+                }
+              }
+            }
+          }
+        },
+        "summary": "提交新品牌",
+        "tags": [
+          "Brands"
+        ]
+      }
+    },
+    "/api/brands/all": {
+      "get": {
+        "operationId": "BrandsController_listAll",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Brand"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "管理端品牌审核列表",
+        "tags": [
+          "Brands"
+        ]
+      }
+    },
+    "/api/brands/{id}/status": {
+      "patch": {
+        "operationId": "BrandsController_review",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBrandStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Brand"
+                }
+              }
+            }
+          }
+        },
+        "summary": "审核品牌（通过/驳回）",
+        "tags": [
+          "Brands"
+        ]
+      }
+    },
     "/api/orders": {
       "post": {
         "description": "创建一个新的订单，需包含商家ID、用户ID、商品ID",
@@ -6836,8 +6967,25 @@
           "price": {
             "type": "number",
             "minimum": 0,
-            "description": "商品价格",
+            "description": "商品价格（实际售价）",
             "example": 5999
+          },
+          "originalPrice": {
+            "type": "number",
+            "description": "划线价（原价，需 ≥ 售价；0/空 = 不设）",
+            "minimum": 0,
+            "example": 6999
+          },
+          "perLimit": {
+            "type": "number",
+            "description": "单用户限购件数（0/空 = 不限）",
+            "minimum": 0,
+            "example": 2
+          },
+          "brandId": {
+            "type": "number",
+            "description": "品牌 id（Brand 表）",
+            "example": 3
           },
           "margin": {
             "type": "number",
@@ -6935,11 +7083,12 @@
             }
           },
           "specs": {
-            "description": "商品品种（规格）列表：每项 { name, price, stock, image? }，无品种商品可省略",
+            "description": "商品品种（规格）列表：每项 { name, price, originalPrice?, stock, image? }，无品种商品可省略",
             "example": [
               {
                 "name": "黑色 128G",
                 "price": 1399,
+                "originalPrice": 1599,
                 "stock": 12,
                 "image": "/uploads/x.jpg"
               },
@@ -6998,6 +7147,85 @@
       "UpdateProductDto": {
         "type": "object",
         "properties": {}
+      },
+      "Brand": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "authImage": {
+            "type": "string",
+            "nullable": true,
+            "description": "品牌授权书图片地址（选填，部分平台要求提供才展示/上架品牌商品）。\n相对路径 /uploads/xxx，走商品上传通道。"
+          },
+          "status": {
+            "type": "string",
+            "description": "审核状态：pending=待审核（商家新增）、approved=通过（可被选择）、rejected=驳回。"
+          },
+          "createdBy": {
+            "type": "number",
+            "nullable": true,
+            "description": "提交该品牌的用户 id（商家）"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "authImage",
+          "status",
+          "createdBy",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CreateBrandDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "品牌名",
+            "maxLength": 100,
+            "example": "小米"
+          },
+          "authImage": {
+            "type": "string",
+            "description": "品牌授权图地址（选填，先 /products/upload/image 拿 URL）",
+            "maxLength": 500,
+            "example": "/uploads/1783402082752-88888888.jpg"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "UpdateBrandStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "审核结论",
+            "enum": [
+              "approved",
+              "rejected"
+            ],
+            "example": "approved"
+          }
+        },
+        "required": [
+          "status"
+        ]
       },
       "OrderItemDto": {
         "type": "object",

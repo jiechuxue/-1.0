@@ -1,0 +1,106 @@
+/**
+ * 移动端设计令牌 —— 对齐网页端 (vue-project) 的视觉语言
+ *
+ * 网页端用的是 CSS 变量（--brand / --price / --radius-lg ...），
+ * 小程序 / App 端 uni-app 编译后同样支持 CSS 变量，所以这里保持同一套命名，
+ * 两个端看起来才像是同一个商城，而不是「同名不同款」。
+ *
+ * 尺寸一律用 rpx：uni-app 里 750rpx = 屏幕宽度，
+ * 对应网页端把 1440 视口分成 750 份，比例观感基本一致。
+ */
+
+page,
+.app-root {
+  /* 品牌与语义色 */
+  --brand: #2563eb;
+  --brand-soft: #3b82f6;
+  /* hover / 渐变末端的深一档品牌色。
+     ⚠ 别删：pages/checkout（收银台确认按钮）、pages/product、pages/shop 的渐变都引用它。
+       变量一旦不存在，引用它的整条 background 声明会作废 → 按钮变透明 →
+       color:#fff 的白字就印在白底上，看着像「字体不显示」。 */
+  --brand-hover: #1d4ed8;
+  --brand-weak: rgba(37, 99, 235, 0.08);
+  /* 设计图里的主色是蓝→紫渐变（登录页按钮 / 首页 Banner / Logo 都是它）。
+     网页端的 --brand 是纯蓝，移动端按设计图走，两端渐变可以从这两只变量统一调。 */
+  --brand-1: #4a6ff5;
+  --brand-2: #7d5bee;
+  --brand-grad: linear-gradient(135deg, #4a6ff5 0%, #7d5bee 100%);
+  --brand-grad-x: linear-gradient(90deg, #4a6ff5 0%, #7d5bee 100%);
+  --price: #e53935;
+  --promo: #e53935;
+  --warning: #f59e0b;
+  --success: #10b981;
+
+  /* 文字层级 */
+  --text-1: #0f172a;
+  --text-2: #475569;
+  --text-3: #94a3b8;
+  --text-inverse: #ffffff;
+
+  /* 背景与容器 */
+  --bg-page: #eef2f7;
+  --bg-card: #ffffff;
+  /* 卡片里的次级浅底（地址选项、参数分组这类「卡片中的卡片」用）。
+     ⚠ 同样是补上的缺失变量：product 页引用了 6 处，缺失时那几条 background 直接作废、区域变透明。 */
+  --bg-card-strong: #f7f9fc;
+  --border: #e5e9f0;
+  /* 描边比常规边框更深，用在「取消/清除」这类次要按钮上。
+     ⚠ checkout / login / product 都引用过它，缺失时整条 border 声明作废、按钮描边消失。 */
+  --border-strong: #cbd5e1;
+  --border-soft: rgba(148, 163, 184, 0.18);
+
+  /* 圆角 */
+  --radius-sm: 8rpx;
+  --radius-md: 12rpx;
+  --radius-lg: 20rpx;
+  --radius-pill: 999rpx;
+
+  /* H5 桌面浏览器里的内容最大宽度（宽屏下居中，避免 flex 布局被拉散）。
+     页面内元素（如底部导航）直接用这个变量；uni-app 自身取不到 page 上的变量，
+     所以文件末尾另给了一份，见下面的 uni-app 规则。 */
+  --app-max: 560px;
+
+  /* 阴影 —— 小程序端 box-shadow 可用 */
+  --shadow-card: 0 4rpx 18rpx rgba(15, 23, 42, 0.06);
+  --shadow-hover: 0 10rpx 28rpx rgba(15, 23, 42, 0.12);
+}
+
+/* 通用容器：白卡 + 圆角，网页端 .section / .card 的移动端等价物 */
+.app-card {
+  background: var(--bg-card);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  border: 1rpx solid var(--border-soft);
+}
+
+/* 等宽数字：秒杀倒计时每秒跳动时不抖宽度 */
+.tnum {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+}
+
+/* 单行省略 */
+.ellipsis {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 两行省略（商品名） */
+.ellipsis-2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+/* ===== H5 宽屏限宽（桌面浏览器）=====
+ * uni-app 是 page 的祖先，取不到 page 上定义的 CSS 变量，
+ * 所以这里单独给一份，供 App.vue 里 uni-app { max-width: var(--app-max) } 使用。
+ * 只编译进 H5，小程序/App 端没有 uni-app 这个元素。
+ */
+/* #ifdef H5 */
+uni-app {
+  --app-max: 560px;
+}
+/* #endif */

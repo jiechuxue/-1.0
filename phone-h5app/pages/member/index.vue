@@ -273,14 +273,9 @@ export default {
 		onPullDownRefresh() {
 			this.load().finally(() => uni.stopPullDownRefresh())
 		},
+		/** 右上角「规则」：跳转会员规则 / 等级介绍页（原为弹窗，规则内容已独立成页） */
 		showRules() {
-			uni.showModal({
-				title: '会员规则',
-				showCancel: false,
-				content:
-					'等级门槛按累计消费金额（1 元 = 1 积分，默认白银）：黄金满 ¥1000 / 铂金满 ¥5000 / 钻石满 ¥10000。' +
-					'数据来自你的真实订单实付金额，实时计算。',
-			})
+			uni.navigateTo({ url: '/pages/member/rules' })
 		},
 		runTask(t) {
 			if (!t.action) {
