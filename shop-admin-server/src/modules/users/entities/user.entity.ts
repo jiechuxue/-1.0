@@ -224,6 +224,20 @@ export class User {
   storeType: string | null;
 
   /**
+   * 营业执照图片 URL（相对路径 /uploads/xxx）。
+   *
+   * ⚠ 敏感证照不上买家端店铺页公开展示，仅供店主本人在「店铺信息」留存、
+   * 管理端 / 网关核对主体资质时查看 —— 参考 `credCode` / `businessLicense` 的
+   * profile 透出口径：存货、可编辑，但**不**在公开店铺接口里返回。
+   */
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  businessLicense: string | null;
+
+  /** 统一社会信用代码（营业执照上的 18 位主体代码，店主留存、管理端核验用） */
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  creditCode: string | null;
+
+  /**
    * 门店经纬度 —— 「查看地址」能在地图上精确标点、算距离都靠它。
    * ⚠ 可空：老店铺没填，页面就只展示文字地址，不做假定位。
    * ⚠ 两个必须显式写 type:'double'，写成 number|不写 type 会被反射成 Object、后端起不来。

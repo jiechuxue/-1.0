@@ -857,6 +857,13 @@ export class AuthService {
       // 这里改数值会让设置页以为自己存的坐标被悄悄动了
       latitude: user.latitude ?? null,
       longitude: user.longitude ?? null,
+      /* 店铺证照与经营信息：商家端「店铺信息」页回填表单用。
+       * ⚠ 营业执照 / 统一社会信用代码属于敏感证照，**只在这个私有 profile 里返回给本人**，
+       * 买家端公开的 /products/shop/:id 接口不带 —— 别以为存了就等于对外展示了。 */
+      businessLicense: user.businessLicense ?? null,
+      creditCode: user.creditCode ?? null,
+      openTime: user.openTime ?? null,
+      closeTime: user.closeTime ?? null,
       // 账号是否被封禁（封禁 = isActive:false）。⚠ Token 里不带这个状态、
       // JwtStrategy 也不查库，所以**已登录的商家在账号被封禁后仍能继续用旧 token 访问**；
       // 商家端靠这个字段在首页横幅上提示「账号已被封禁，请提交解禁申请」。
@@ -952,6 +959,17 @@ export class AuthService {
     if (dto.birthday !== undefined) {
       patch.birthday = dto.birthday.trim() ? new Date(dto.birthday) : null;
     }
+
+    // 店铺证照与经营信息（商家端「店铺信息」页）。空串 = 清空，语义与上一致。
+    if (dto.businessLicense !== undefined) {
+      patch.businessLicense = dto.businessLicense.trim() || null;
+    }
+    if (dto.creditCode !== undefined) {
+      patch.creditCode =
+        dto.creditCode.toUpperCase().trim().replace(/\s+/g, '') || null;
+    }
+    if (dto.openTime !== undefined) patch.openTime = dto.openTime.trim() || null;
+    if (dto.closeTime !== undefined) patch.closeTime = dto.closeTime.trim() || null;
 
     Object.assign(user, patch);
     await this.userRepository.save(user);

@@ -5,7 +5,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { ArrowLeft, ChatDotRound, Star } from '@element-plus/icons-vue'
+import { ArrowLeft, ChatDotRound, Star, Clock } from '@element-plus/icons-vue'
 import { getMerchantInfo, getProductList, PRODUCT_PAGE_SIZE } from '@/api/good'
 import ProductCard from '@/components/ProductCard.vue'
 import { isLoggedIn, loginTarget } from '@/utils/auth'
@@ -205,6 +205,10 @@ const selectCategory = (name) => {
           <div class="meta">
             <h1 class="name">{{ shop.name }}</h1>
             <p v-if="shop.bio" class="bio">{{ shop.bio }}</p>
+            <p v-if="shop.openTime && shop.closeTime" class="hours">
+              <el-icon class="hours-ico" :size="13"><Clock /></el-icon>
+              {{ shop.openTime }} - {{ shop.closeTime }}
+            </p>
             <span class="count">共 {{ storeCount }} 件在售商品</span>
           </div>
           <div class="head-actions">
@@ -437,6 +441,19 @@ const selectCategory = (name) => {
 .count {
   font-size: 13px;
   color: var(--text-3);
+}
+
+.hours {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--text-2);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.hours-ico {
+  color: var(--brand);
 }
 
 .chat {

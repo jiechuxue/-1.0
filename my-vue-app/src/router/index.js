@@ -100,7 +100,7 @@ const routes = [
         name: 'ShopInfo',
         component: () => import('@/views/shopinfo/index.vue'),
         // ownerOnly：店铺信息由店主维护（员工不去改店名 / 联系方式）
-        meta: { title: '店铺设置', ownerOnly: true }
+        meta: { title: '店铺信息', ownerOnly: true }
       }
     ]
   }

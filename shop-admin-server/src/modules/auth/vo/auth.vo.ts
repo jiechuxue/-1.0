@@ -187,6 +187,40 @@ export class AuthUserVo {
   })
   isSubscribed?: boolean;
 
+  /* ===== 店铺证照与经营信息（仅本人可见，不公开）===== */
+
+  @ApiProperty({
+    description: '营业执照图片地址（相对 URL）。敏感证照，仅 profile 返回给本人',
+    example: '/uploads/1783402082752-88888888.jpg',
+    required: false,
+    nullable: true,
+  })
+  businessLicense?: string | null;
+
+  @ApiProperty({
+    description: '统一社会信用代码（营业执照上的 18 位）。仅本人可见',
+    example: '91110108MA01ABCDEF',
+    required: false,
+    nullable: true,
+  })
+  creditCode?: string | null;
+
+  @ApiProperty({
+    description: '营业开始时间 HH:mm（买家端店铺展示营业时段用）',
+    example: '09:00',
+    required: false,
+    nullable: true,
+  })
+  openTime?: string | null;
+
+  @ApiProperty({
+    description: '营业结束时间 HH:mm',
+    example: '22:00',
+    required: false,
+    nullable: true,
+  })
+  closeTime?: string | null;
+
   @ApiProperty({
     description: '是否已绑定微信。只回布尔值 —— openid 属于账号敏感信息，不外露',
     example: true,

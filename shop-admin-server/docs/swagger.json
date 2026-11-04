@@ -5738,6 +5738,30 @@
             "description": "是否订阅消息提醒（「平台通知」页底部那个胶囊用它）",
             "example": true
           },
+          "businessLicense": {
+            "type": "object",
+            "description": "营业执照图片地址（相对 URL）。敏感证照，仅 profile 返回给本人",
+            "example": "/uploads/1783402082752-88888888.jpg",
+            "nullable": true
+          },
+          "creditCode": {
+            "type": "object",
+            "description": "统一社会信用代码（营业执照上的 18 位）。仅本人可见",
+            "example": "91110108MA01ABCDEF",
+            "nullable": true
+          },
+          "openTime": {
+            "type": "object",
+            "description": "营业开始时间 HH:mm（买家端店铺展示营业时段用）",
+            "example": "09:00",
+            "nullable": true
+          },
+          "closeTime": {
+            "type": "object",
+            "description": "营业结束时间 HH:mm",
+            "example": "22:00",
+            "nullable": true
+          },
           "wechatBound": {
             "type": "boolean",
             "description": "是否已绑定微信。只回布尔值 —— openid 属于账号敏感信息，不外露",
@@ -6022,6 +6046,30 @@
             "maxLength": 255,
             "description": "头像地址（先传 /products/upload/image 拿到 URL 再放这里）",
             "example": "/uploads/1783402082752-265491092.jpg"
+          },
+          "businessLicense": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "营业执照图片地址（先传 /products/upload/image 拿 URL）",
+            "example": "/uploads/1783402082752-88888888.jpg"
+          },
+          "creditCode": {
+            "type": "string",
+            "description": "统一社会信用代码（营业执照上的 18 位）",
+            "pattern": "^$|^[0-9A-HJ-NPQRTUWXY]{15,20}$",
+            "example": "91110108MA01ABCDEF"
+          },
+          "openTime": {
+            "type": "string",
+            "description": "营业开始时间 HH:mm",
+            "pattern": "^$|^([01]\\d|2[0-3]):[0-5]\\d$",
+            "example": "09:00"
+          },
+          "closeTime": {
+            "type": "string",
+            "description": "营业结束时间 HH:mm",
+            "pattern": "^$|^([01]\\d|2[0-3]):[0-5]\\d$",
+            "example": "22:00"
           }
         }
       },

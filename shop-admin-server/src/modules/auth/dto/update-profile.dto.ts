@@ -155,4 +155,55 @@ export class UpdateProfileDto {
   @IsString()
   @MaxLength(255, { message: '头像地址最多 255 个字符' })
   avatar?: string;
+
+  /* ===== 店铺证照与经营信息（商家端「店铺信息」页，店主维护）=====
+   * ⚠ 这些是**店铺主体**资料，与上面的个人资料分开维护；营业执照 / 信用代码
+   * 属于敏感证照，只存不公开 —— 不在买家端店铺接口返回。
+   */
+
+  /**
+   * 营业执照图片地址（先传 `/products/upload/image` 拿到 URL 再放这里）。
+   * 语义沿用 avatar：不传 = 保持原值，传空串 = 清空证照。
+   */
+  @ApiPropertyOptional({
+    description: '营业执照图片地址（先传 /products/upload/image 拿 URL）',
+    example: '/uploads/1783402082752-88888888.jpg',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255, { message: '营业执照地址最多 255 个字符' })
+  businessLicense?: string;
+
+  /**
+   * 统一社会信用代码：营业执照上的 18 位主体代码。
+   * 只做宽松格式（允许空串清空），不校验校验位 —— 后端拿不准规则，别误伤真实号码。
+   */
+  @ApiPropertyOptional({
+    description: '统一社会信用代码（营业执照上的 18 位）',
+    example: '91110108MA01ABCDEF',
+  })
+  @IsOptional()
+  @Matches(/^$|^[0-9A-HJ-NPQRTUWXY]{15,20}$/, {
+    message: '统一社会信用代码格式不对（15~20 位大写字母与数字）',
+  })
+  creditCode?: string;
+
+  /**
+   * 营业开始时间 HH:mm，如 '09:00'。
+   * 与 closeTime 成对填写；单独一个视为未设置。
+   */
+  @ApiPropertyOptional({ description: '营业开始时间 HH:mm', example: '09:00' })
+  @IsOptional()
+  @Matches(/^$|^([01]\d|2[0-3]):[0-5]\d$/, {
+    message: '营业开始时间格式应为 HH:mm（如 09:00）',
+  })
+  openTime?: string;
+
+  /** 营业结束时间 HH:mm，成对填写才有意义。 */
+  @ApiPropertyOptional({ description: '营业结束时间 HH:mm', example: '22:00' })
+  @IsOptional()
+  @Matches(/^$|^([01]\d|2[0-3]):[0-5]\d$/, {
+    message: '营业结束时间格式应为 HH:mm（如 22:00）',
+  })
+  closeTime?: string;
 }

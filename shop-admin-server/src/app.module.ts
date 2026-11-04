@@ -40,18 +40,28 @@ import { DashboardModule } from './modules/dashboard/dashboard.module';
     }),
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        type: 'mysql',
-        host: config.get<string>('DB_HOST'),
-        port: Number(config.get<string>('DB_PORT') ?? 3306),
-        username: config.get<string>('DB_USERNAME'),
-        password: config.get<string>('DB_PASSWORD'),
-        database: config.get<string>('DB_DATABASE'),
-        autoLoadEntities: true,
-        synchronize: true, // 生产环境请关闭，使用 migration
-        timezone: '+08:00',
-        charset: 'utf8mb4',
-      }),
+      useFactory: (config: ConfigService) => {
+        // 线上开关：DB_USE_REMOTE=true 且 DB_HOST_REMOTE 填了地址 → 连线上库，账号/密码/库名复用本地
+        const useRemote =
+          config.get<string>('DB_USE_REMOTE') === 'true' &&
+          !!(config.get<string>('DB_HOST_REMOTE') || '').trim();
+        // 连线上库时关闭自动同步，避免误改线上表结构；本地开发保持 synchronize 方便
+        const synchronize = !useRemote;
+        return {
+          type: 'mysql' as const,
+          host: useRemote
+            ? (config.get<string>('DB_HOST_REMOTE') as string)
+            : config.get<string>('DB_HOST'),
+          port: Number(config.get<string>('DB_PORT') ?? 3306),
+          username: config.get<string>('DB_USERNAME'),
+          password: config.get<string>('DB_PASSWORD'),
+          database: config.get<string>('DB_DATABASE'),
+          autoLoadEntities: true,
+          synchronize,
+          timezone: '+08:00',
+          charset: 'utf8mb4',
+        };
+      },
     }),
     AuthModule,
     UsersModule,

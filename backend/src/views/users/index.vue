@@ -23,6 +23,7 @@ import { loadPageSize, savePageSize } from '@/utils/tablePrefs'
 import { normalizeUserRole, userRoleLabel, userRoleTagType } from '@/config/userRoles'
 import { STAFF_PERMISSIONS, permissionLabel } from '@/config/staffPermissions'
 import ShopLocationMap from '@/components/ShopLocationMap.vue'
+import { resolveImage } from '@/utils/image'
 import { getRole } from '@/utils/storage'
 
 const route = useRoute()
@@ -1342,6 +1343,54 @@ onUnmounted(() => {
               </div>
             </div>
 
+            <!-- 证照与经营：店主在商家端「店铺信息」页维护的证照 / 营业信息。
+                 后台核验主体资质、核对身份用 —— 营业执照 / 信用代码属敏感证照，
+                 只在管理端详情展示，买家端公开店铺接口不返回 -->
+            <p class="detail-section-title">证照与经营</p>
+            <template v-if="mch">
+              <div class="license-wrap">
+                <div class="license-line">
+                  <span class="license-label">营业时间</span>
+                  <span v-if="mch.shop?.openTime && mch.shop?.closeTime" class="license-val">
+                    {{ mch.shop.openTime }} - {{ mch.shop.closeTime }}
+                  </span>
+                  <span v-else class="muted-text">未设置</span>
+                </div>
+                <div class="license-line">
+                  <span class="license-label">门店类型</span>
+                  <template v-if="mch.shop?.storeType">
+                    <span class="license-val">{{ mch.shop.storeType }}</span>
+                    <el-tag v-if="mch.shop?.isVerified" type="success" effect="light" size="small" class="license-tag">
+                      官方认证
+                    </el-tag>
+                  </template>
+                  <template v-else>
+                    <span class="muted-text">—</span>
+                    <el-tag v-if="mch.shop?.isVerified" type="success" effect="light" size="small" class="license-tag">
+                      官方认证
+                    </el-tag>
+                  </template>
+                </div>
+                <div class="license-line">
+                  <span class="license-label">统一社会信用代码</span>
+                  <span class="license-val license-code">{{ dash(mch.shop?.creditCode) }}</span>
+                </div>
+                <div class="license-line license-line--stack">
+                  <span class="license-label">营业执照</span>
+                  <template v-if="mch.shop?.businessLicense">
+                    <el-image
+                      :src="resolveImage(mch.shop.businessLicense)"
+                      fit="cover"
+                      class="license-img"
+                      :preview-src-list="[resolveImage(mch.shop.businessLicense)]"
+                      preview-teleported
+                    />
+                  </template>
+                  <span v-else class="muted-text">未上传</span>
+                </div>
+              </div>
+            </template>
+
             <!-- 店铺位置：文字地址 + 高德地图。位置属于「店」不属于账号，
                  所以员工账号这里显示的也是所属店的位置（后端已按店铺主体取） -->
             <p class="detail-section-title">店铺位置</p>
@@ -2472,6 +2521,59 @@ onUnmounted(() => {
   margin-top: 6px;
   color: #8a94a6;
   font-size: var(--app-fs-xs);
+}
+
+/* 证照与经营：标签 + 值的对列，营业执照单独成组展示图片 */
+.license-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f7f8fb;
+  border: 1px solid #eceef5;
+}
+
+.license-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+  font-size: var(--app-fs-sm);
+}
+
+.license-line--stack {
+  align-items: flex-start;
+}
+
+.license-label {
+  flex: none;
+  min-width: 106px;
+  color: #8a94a6;
+}
+
+.license-val {
+  color: #374151;
+  word-break: break-word;
+}
+
+.license-code {
+  font-family: var(--app-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  letter-spacing: 0.4px;
+}
+
+.license-tag {
+  margin-left: 2px;
+}
+
+.license-img {
+  width: 150px;
+  height: 96px;
+  border-radius: 10px;
+  border: 1px solid var(--app-border, #e5e7eb);
+  box-shadow: 0 4px 14px -8px rgba(15, 41, 77, 0.22);
+  cursor: zoom-in;
 }
 
 /* 经营数据：三张统计卡 */

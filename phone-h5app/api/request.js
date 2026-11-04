@@ -38,7 +38,7 @@
 // 📌 本机局域网 IP（Windows: WLAN），仅供 H5 / 小程序开发调试兜底
 //    换网络后用这个命令查：
 //    node -e "console.log(Object.values(require('os').networkInterfaces()).flat().find(i=>i.family==='IPv4'&&!i.internal).address)"
-const LAN_HOST = '192.168.10.22'
+const LAN_HOST = '192.168.10.21'
 
 // 🔧 APP / 小程序用的服务器地址
 //
@@ -54,8 +54,8 @@ const LAN_HOST = '192.168.10.22'
 //      :8082  ⚠️ H5 站点，本机 200 / 公网 000
 //      :3000  ❌ 不对公网开放
 //
-//    ★ 121.40.180.141 才是跑着 nginx + NestJS 的那台
-//      114.55.248.62 上并没有你的后端，别用那个 IP
+//    ★ 124.220.92.169 才是现在跑着 nginx + NestJS 的那台（见下方 PROD_ORIGIN）
+//      （历史 IP 121.40.180.141 / 114.55.248.62 都已停用，别再用）
 //
 //    正式方案：必须是「已 ICP 备案 + HTTPS」的域名
 //      - Android 9+ 默认禁止明文 HTTP（靠 manifest.json 的 usesCleartextTraffic）
@@ -63,7 +63,10 @@ const LAN_HOST = '192.168.10.22'
 //      - 微信小程序强制 https 合法域名 —— 当前 MP_HOST 是 http 裸 IP，
 //        只有「开发者工具勾了不校验合法域名」的开发版能用，正式版必挂
 //    拿到域名并备案通过后，把下面这行换成 `https://app.你的域名.com` 即可
-const PROD_ORIGIN = 'http://124.220.92.169'
+// ★ 这行是 APP / 小程序连线上后端的唯一入口，**不能注释掉**——一旦注释，
+//   下面的 `const MP_HOST = PROD_ORIGIN` 和 APP-PLUS 分支都会抛 ReferenceError，
+//   所有 import 到本文件的页面直接白屏。
+const PROD_ORIGIN = 'http://192.168.10.21:3000'
 
 // 小程序用的地址（当前无域名，先跟 APP 共用 IP；有域名后换成 https）
 const MP_HOST = PROD_ORIGIN

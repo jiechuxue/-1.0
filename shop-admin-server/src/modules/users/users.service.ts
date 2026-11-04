@@ -1101,6 +1101,17 @@ export class UsersService {
               bio: shopUser.bio || '',
               category,
               categoryFrom,
+              /* ===== 证照与经营（商家端「店铺信息」页维护的字段，后台详情核验身份用）===== */
+              // ⚠ 营业执照 / 信用代码属敏感证照：只在管理端详情展示，买家端公开接口不带。
+              businessLicense: shopUser.businessLicense || '',
+              creditCode: shopUser.creditCode || '',
+              openTime: shopUser.openTime || '',
+              closeTime: shopUser.closeTime || '',
+              storeType: shopUser.storeType || '',
+              isVerified: !!shopUser.isVerified,
+              realName: shopUser.realName || '',
+              phone: shopUser.phone || '',
+              email: shopUser.email || '',
             }
           : null,
         // 店铺位置：文字地址 + 坐标（都可能为空）。取的是**店铺主体**那条记录，

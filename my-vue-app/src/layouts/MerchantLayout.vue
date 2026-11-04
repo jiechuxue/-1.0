@@ -63,9 +63,19 @@ watch(menuLayout, () => {
  */
 const menuItems = [
   { index: '/merchant/dashboard', label: '工作台', icon: Shop },
-  // 店铺设置：一级菜单，仅店主可见（ownerOnly 已在 visibleMenuItems / 路由守卫各拦一道）
-  { index: '/merchant/shop-info', label: '店铺设置', icon: Setting, ownerOnly: true },
-  { index: '/merchant/staff', label: '店员管理', icon: UserFilled, ownerOnly: true },
+  {
+    // 店铺设置：一级菜单，展开为 店铺信息 / 店员管理 两个二级项。
+    // 三项均仅店主可见（ownerOnly 已在 visibleMenuItems / 路由守卫各拦一道）。
+    // 父级 index 用非路由标识，避免与子项 /merchant/shop-info 的 default-active 撞车。
+    index: '/merchant/shop-mgmt',
+    label: '店铺设置',
+    icon: Setting,
+    ownerOnly: true,
+    children: [
+      { index: '/merchant/shop-info', label: '店铺信息', icon: Shop, ownerOnly: true },
+      { index: '/merchant/staff', label: '店员管理', icon: UserFilled, ownerOnly: true }
+    ]
+  },
   {
     // 商品管理：一级菜单展开为商品列表 / 组合套餐 / 优惠券。
     // 父级 index 用非路由标识（避免与子项 /merchant/products 的 default-active 撞车），
@@ -133,8 +143,8 @@ const visibleMenuItems = computed(() =>
 // 面包屑：二级菜单额外带上父级名称（如 订单管理 / 订单列表）
 const routeCrumbs = {
   '/merchant/dashboard': ['工作台'],
-  '/merchant/shop-info': ['店铺设置'],
-  '/merchant/staff': ['店员管理'],
+  '/merchant/shop-info': ['店铺设置', '店铺信息'],
+  '/merchant/staff': ['店铺设置', '店员管理'],
   '/merchant/products': ['商品管理', '商品列表'],
   '/merchant/coupons': ['商品管理', '优惠券'],
   '/merchant/orders': ['订单管理', '订单列表'],
