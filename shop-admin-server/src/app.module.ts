@@ -25,6 +25,7 @@ import { MerchantApplicationsModule } from './modules/merchant-applications/merc
 import { RealNameVerificationsModule } from './modules/real-name-verifications/real-name-verifications.module';
 import { UnbanApplicationsModule } from './modules/unban-applications/unban-applications.module';
 import { ProductReportsModule } from './modules/product-reports/product-reports.module';
+import { BrandsModule } from './modules/brands/brands.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 
 @Module({
@@ -68,6 +69,7 @@ import { DashboardModule } from './modules/dashboard/dashboard.module';
     UploadModule,
     AddressModule,
     ProductsModule,
+    BrandsModule,
     OrdersModule,
     AfterSalesModule,
     CartModule,

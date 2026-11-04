@@ -92,7 +92,9 @@ const menuItems = [
       { index: '/admin/flash-sale', label: '限时秒杀' },
       { index: '/admin/products', label: '商品列表' },
       // 评价管理：买家对商品的评价，平台可隐藏违规内容（不删数据，可恢复）
-      { index: '/admin/reviews', label: '评价管理' }
+      { index: '/admin/reviews', label: '评价管理' },
+      // 品牌管理：商家提交的新品牌在这里通过/驳回，通过后全平台商家可选
+      { index: '/admin/brands', label: '品牌管理' }
     ]
   },
   {
@@ -155,6 +157,7 @@ const routeLabelMap = {
   '/admin/flash-sale': '限时秒杀',
   '/admin/products': '商品管理',
   '/admin/reviews': '评价管理',
+  '/admin/brands': '品牌管理',
   '/admin/coupons': '优惠券',
   '/admin/orders': '订单管理',
   '/admin/aftersales': '订单售后',
@@ -177,6 +180,7 @@ const parentLabelMap = {
   '/admin/home-settings': '商品管理',
   '/admin/flash-sale': '商品管理',
   '/admin/reviews': '商品管理',
+  '/admin/brands': '商品管理',
   '/admin/aftersales': '售后管理',
   '/admin/product-reports': '售后管理',
   '/admin/feedbacks': '售后管理',

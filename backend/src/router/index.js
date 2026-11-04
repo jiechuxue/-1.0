@@ -57,6 +57,14 @@ const routes = [
         meta: { title: '优惠券' }
       },
       {
+        // 品牌审核：商家提交的新品牌在这里通过/驳回。
+        // 品牌是全局共享字典，通过后所有商家的品牌下拉里才能选到
+        path: 'brands',
+        name: 'Brands',
+        component: () => import('@/views/brands/index.vue'),
+        meta: { title: '品牌管理' }
+      },
+      {
         path: 'home-settings',
         name: 'HomeSettings',
         component: () => import('@/views/home-settings/index.vue'),

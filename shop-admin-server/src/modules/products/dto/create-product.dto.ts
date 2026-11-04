@@ -5,6 +5,7 @@ import {
   IsOptional,
   IsNumber,
   IsPositive,
+  IsInt,
   MaxLength,
   IsIn,
   Min,
@@ -14,6 +15,7 @@ import {
   ArrayMaxSize,
   ArrayNotEmpty,
 } from 'class-validator';
+import { Transform } from 'class-transformer';
 
 /**
  * 一个商品最多能挂几个种类。
@@ -58,10 +60,48 @@ export class CreateProductDto {
   @MaxLength(50)
   productId: string;
 
-  @ApiProperty({ description: '商品价格', example: 5999.0 })
+  @ApiProperty({ description: '商品价格（实际售价）', example: 5999.0 })
   @IsNumber()
   @Min(0)
   price: number;
+
+  /**
+   * 划线价（原价），用于买家端展示「原价」营造优惠感。
+   * ⚠ 平台规则：需 ≥ price 才有意义，否则服务层 400「划线价不能低于售价」；
+   *   0 / 空 = 不设划线价（买家端不画删除线）。
+   */
+  @ApiPropertyOptional({
+    description: '划线价（原价，需 ≥ 售价；0/空 = 不设）',
+    example: 6999.0,
+  })
+  @IsOptional()
+  @Transform(({ value }) => (value === '' || value === null ? undefined : Number(value)))
+  @IsNumber()
+  @Min(0)
+  originalPrice?: number;
+
+  /**
+   * 单用户限购件数：同一买家对该商品累计可购上限。
+   * ⚠ 0 / 空 / null 都表示不限购（别把 0 误读成禁购），买家端下单前按已购量拦截只对 >0 生效。
+   */
+  @ApiPropertyOptional({
+    description: '单用户限购件数（0/空 = 不限）',
+    example: 2,
+  })
+  @IsOptional()
+  @Transform(({ value }) => (value === '' || value === null ? null : Number(value)))
+  @IsInt()
+  @Min(0)
+  perLimit?: number;
+
+  /**
+   * 品牌 id：指向全局共享品牌字典（Brand 表），需先经过审核。
+   */
+  @ApiPropertyOptional({ description: '品牌 id（Brand 表）', example: 3 })
+  @IsOptional()
+  @Transform(({ value }) => Number(value))
+  @IsInt()
+  brandId?: number;
 
   @ApiPropertyOptional({ description: '毛利率（% ，0-100）', example: 30 })
   @IsOptional()
@@ -189,9 +229,9 @@ export class CreateProductDto {
 
   @ApiPropertyOptional({
     description:
-      '商品品种（规格）列表：每项 { name, price, stock, image? }，无品种商品可省略',
+      '商品品种（规格）列表：每项 { name, price, originalPrice?, stock, image? }，无品种商品可省略',
     example: [
-      { name: '黑色 128G', price: 1399, stock: 12, image: '/uploads/x.jpg' },
+      { name: '黑色 128G', price: 1399, originalPrice: 1599, stock: 12, image: '/uploads/x.jpg' },
       { name: '白色 128G', price: 1449, stock: 0 },
     ],
   })

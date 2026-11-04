@@ -44,3 +44,13 @@ export const uploadImages = (formData) => {
     headers: { 'Content-Type': 'multipart/form-data' }
   })
 }
+
+// 品牌选择（全局共享字典，已过审 + 自己的待审核）：返回 [{ id, name, authImage, status }]
+export const getBrands = () => {
+  return request.get('/brands')
+}
+
+// 提交新品牌（进入待审核，返回该品牌记录）
+export const createBrand = (data) => {
+  return request.post('/brands', data)
+}

@@ -52,6 +52,7 @@
 				<view class="card info-card">
 					<view class="tags">
 						<text v-if="conditionText" class="tag tag-blue">{{ conditionText }}</text>
+						<text v-if="product.brandName" class="tag tag-brand">{{ product.brandName }}</text>
 						<text v-if="product.category" class="tag tag-gray">{{ product.category }}</text>
 						<text v-if="stockStatus.text" class="tag tag-stock" :class="stockStatus.tone">
 							{{ stockStatus.text }}
@@ -62,6 +63,7 @@
 						<view class="price-left">
 							<text class="price-symbol">￥</text>
 							<text class="price-num tnum">{{ priceText }}</text>
+							<text v-if="activeOriginalPrice" class="price-orig"><text class="del">￥{{ activeOriginalPrice.toFixed(2) }}</text></text>
 						</view>
 						<!-- 真实成交量，取不到就不显示（不编数字） -->
 						<text v-if="soldText" class="sold tnum">{{ soldText }}</text>
@@ -196,6 +198,7 @@
 						<view class="sheet-price tnum">
 							<text class="price-symbol">￥</text>
 							<text class="price-num">{{ priceText }}</text>
+							<text v-if="activeOriginalPrice" class="price-orig"><text class="del">￥{{ activeOriginalPrice.toFixed(2) }}</text></text>
 						</view>
 						<text v-if="pickName" class="sheet-pick ellipsis">{{ pickName }}</text>
 						<text class="sheet-stock">{{ stockHint || '挑选喜爱的搭配吧' }}</text>
@@ -259,6 +262,7 @@
 							<text v-if="sheetOk" class="sheet-total tnum">合计 ￥{{ totalPrice }}</text>
 								<text v-else-if="stockTip" class="sheet-label-note">{{ stockTip }}</text>
 						</view>
+						<view v-if="perLimit" class="sheet-label-note sheet-limit-note">每人限购 {{ perLimit }} 件</view>
 						<view class="qty-control sheet-qty">
 							<view class="qty-btn" :class="{ 'is-disabled': quantity <= 1 }" @click="decQty">−</view>
 							<text class="qty-val tnum">{{ quantity }}</text>
@@ -712,6 +716,17 @@ export default {
 		activePrice() {
 			return this.active?.price ?? this.product?.price
 		},
+		/* 划线价：选中规格取规格原价，否则取商品级；仅当原价 > 现价才展示删除线（平台规则） */
+		activeOriginalPrice() {
+			const orig = Number(this.active?.originalPrice ?? this.product?.originalPrice)
+			const cur = Number(this.displayPrice)
+			return orig > 0 && cur > 0 && orig > cur ? orig : 0
+		},
+		/* 每人限购件数：perLimit>0 才生效，0/空=不限购 */
+		perLimit() {
+			const n = Number(this.product?.perLimit)
+			return Number.isFinite(n) && n > 0 ? n : 0
+		},
 		activeStock() {
 			return this.active?.stock ?? this.product?.stock
 		},
@@ -742,9 +757,17 @@ export default {
 			const value = Number(this.displayPrice) * this.quantity
 			return Number.isFinite(value) ? value.toFixed(2) : '--'
 		},
-		maxReached() {
+		/* 购买上限 = min(库存, 限购)；无库存时视为 0（不可购），缺 stock 时视为不设上限 */
+		qtyCap() {
 			const stock = Number(this.activeStock)
-			return Number.isFinite(stock) && this.quantity >= stock
+			if (!Number.isFinite(stock) || stock <= 0) return 0
+			const perLimit = Number(this.product?.perLimit)
+			if (Number.isFinite(perLimit) && perLimit > 0) return Math.min(stock, perLimit)
+			return stock
+		},
+		maxReached() {
+			const cap = Number(this.qtyCap)
+			return Number.isFinite(cap) && (cap <= 0 || this.quantity >= cap)
 		},
 		isOut() {
 			const stock = Number(this.activeStock)
@@ -1889,6 +1912,13 @@ export default {
 	border: 1rpx solid rgba(37, 99, 235, 0.22);
 }
 
+/* 品牌标签：与其它 tag 同高，金色系区分「品牌」身份 */
+.tag-brand {
+	color: #9a6b00;
+	background: #fff7e6;
+	border: 1rpx solid rgba(180, 130, 30, 0.3);
+}
+
 .tag-gray {
 	color: var(--text-2);
 	background: #f1f5f9;
@@ -1949,6 +1979,19 @@ export default {
 	line-height: 1.1;
 	letter-spacing: -0.5rpx;
 	color: var(--price);
+}
+
+/* 划线原价：仅当原价 > 现价才渲染（模板已判好），删除线展示 */
+.price-orig {
+	flex: none;
+	margin-left: 10rpx;
+	font-size: 26rpx;
+	font-weight: 400;
+	color: var(--text-3);
+}
+
+.price-orig .del {
+	text-decoration: line-through;
 }
 
 /* 已售：真实成交量，取不到就整块不渲染 */
@@ -2825,6 +2868,12 @@ export default {
 	font-size: 40rpx;
 }
 
+.sheet-price .price-orig {
+	font-size: 22rpx;
+	line-height: 1.4;
+	margin-left: 8rpx;
+}
+
 .sheet-pick {
 	font-size: 24rpx;
 	font-weight: 600;
@@ -2921,6 +2970,13 @@ export default {
 .sheet-label-note {
 	font-size: 22rpx;
 	color: var(--text-3);
+}
+
+/* 限购提示：放在数量标签行之下、步进器之上，自成一行不挤进 flex 容器 */
+.sheet-limit-note {
+	margin-top: 16rpx;
+	color: #d97706;
+	font-weight: 600;
 }
 
 .sheet-total {

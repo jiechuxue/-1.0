@@ -2,7 +2,7 @@
 import { ref, reactive, computed, watch, onMounted, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Search, Refresh, Edit, Delete, View, WarningFilled, Upload, Download } from '@element-plus/icons-vue'
+import { Plus, Search, Refresh, Edit, Delete, View, WarningFilled, Upload, Download, CircleCheck } from '@element-plus/icons-vue'
 import * as XLSX from 'xlsx'
 import {
   getMyProductList,
@@ -10,7 +10,9 @@ import {
   updateProduct,
   deleteProduct,
   uploadImage,
-  uploadImages
+  uploadImages,
+  getBrands,
+  createBrand
 } from '@/api/product'
 import { getProductReviews } from '@/api/review'
 import { getMerchantId } from '@/utils/storage'
@@ -108,6 +110,13 @@ const form = reactive({
   name: '',
   productId: '',
   price: 0,
+  // 划线价（原价）：买家端售价旁展示「原价」营造优惠感；需 ≥ 售价，0 = 不设
+  originalPrice: 0,
+  // 单用户限购件数：0 / 空 = 不限购
+  perLimit: 0,
+  // 品牌：brandId 指向全局共享品牌字典，brandName 由后端按 id 回填快照
+  brandId: null,
+  brandName: '',
   stock: 0,
   // 毛利率（% ，0-100）：纯利 ≈ 销售额 × 毛利率，老板据此看纯利
   margin: 0,
@@ -296,6 +305,10 @@ const resetForm = () => {
   form.name = ''
   form.productId = generateProductId()
   form.price = 0
+  form.originalPrice = 0
+  form.perLimit = 0
+  form.brandId = null
+  form.brandName = ''
   form.stock = 0
   form.margin = 0
   form.categories = []
@@ -316,6 +329,7 @@ const openCreate = () => {
   resetForm()
   dialogTitle.value = '新增商品'
   dialogVisible.value = true
+  loadBrands()
 }
 
 const openEdit = (row) => {
@@ -325,6 +339,10 @@ const openEdit = (row) => {
     name: row.name,
     productId: row.productId,
     price: row.price,
+    originalPrice: Number(row.originalPrice) || 0,
+    perLimit: Number(row.perLimit) || 0,
+    brandId: row.brandId ?? null,
+    brandName: row.brandName || '',
     stock: row.stock,
     margin: Number(row.margin ?? 0),
     // 种类：后端单值 category 与多值 categories 两列合并去重后回填
@@ -360,6 +378,8 @@ const openEdit = (row) => {
   suppressCascaderSync = true
   categorySel.value = form.categories.filter((c) => SUBCATEGORY_SET.has(c))
   suppressCascaderSync = false
+  // 品牌回填：先加载字典，再按已存 brandId 点亮授权标记
+  loadBrands().then(() => onBrandSelect(form.brandId))
   dialogTitle.value = '编辑商品'
   dialogVisible.value = true
 }
@@ -407,6 +427,27 @@ const handleSubmit = async () => {
     if (!valid) return
     submitting.value = true
     try {
+      // 划线价平台规则：前端先拦一道（原价 ≥ 售价），后端还有同款校验兜底
+      const orig = Number(form.originalPrice) || 0
+      const salePrice = Number(form.price)
+      if (orig > 0 && salePrice > 0 && orig < salePrice) {
+        ElMessage.warning('划线价（原价）不能低于售价')
+        submitting.value = false
+        return
+      }
+      // 品种级划线价同样要 ≥ 该品种售价
+      const badSpec = form.specs.find(
+        (s) => {
+          const p = Number(s?.price) || 0
+          const o = Number(s?.originalPrice) || 0
+          return o > 0 && p > 0 && o < p
+        }
+      )
+      if (badSpec) {
+        ElMessage.warning(`品种「${badSpec.name || '未命名'}」的划线价不能低于其售价`)
+        submitting.value = false
+        return
+      }
       // 库存为 0 的商品保持下架：这里主动把状态压成 off 再提交，
       // 而不是原样提交「上架」等后端打回 —— 缺货不该让整个保存动作失败。
       // 总库存以 totalStock 为准：有品种 = 各品种之和，无品种 = 顶部手填
@@ -417,7 +458,15 @@ const handleSubmit = async () => {
       const payload = {
         name: form.name,
         productId: form.productId,
-        price: Number(form.price),
+        price: salePrice,
+        // 划线价：只发「>0 有效」的值，0 不发（=不设）
+        ...(orig > 0 ? { originalPrice: orig } : {}),
+        // 限购：0/空直接清掉（不发 = 后端置 null = 不限购）
+        ...(Number(form.perLimit) > 0
+          ? { perLimit: Number(form.perLimit) }
+          : { perLimit: null }),
+        // 品牌：选了才带 brandId，后端据此回填 brandName 快照
+        ...(form.brandId ? { brandId: form.brandId } : {}),
         stock: Number(totalStock.value),
         margin: Number(form.margin) || 0,
         // categories 是事实来源，单值 category 由服务端收敛为它的第一项
@@ -443,9 +492,13 @@ const handleSubmit = async () => {
         specs: form.specs.map((s) => {
           const img = String(s?.image ?? '').trim()
           const stock = Number(s?.stock) || 0
+          const specPrice = Number(s?.price) || 0
+          const specOrig = Number(s?.originalPrice) || 0
           return {
             name: String(s?.name ?? '').trim(),
-            price: Number(s?.price) || 0,
+            price: specPrice,
+            // 规格级划线价：> 其售价才带；否则去掉（后端有同款平台规则校验兜底）
+            ...(specOrig > 0 && specOrig >= specPrice ? { originalPrice: specOrig } : {}),
             stock,
             status: stock <= 0 || s.status === 'off' ? 'off' : 'on',
             ...(img ? { image: img } : {})
@@ -473,6 +526,86 @@ const handleSubmit = async () => {
       submitting.value = false
     }
   })
+}
+
+// ===== 品牌 =====
+const brandOptions = ref([])
+const selectedBrandAuth = ref('')
+// 新增品牌弹窗
+const brandDialogVisible = ref(false)
+const brandSubmitting = ref(false)
+const newBrand = reactive({ name: '', authImage: '', uploadingAuth: false })
+const brandFormRef = ref(null)
+
+/** 拉取品牌字典（已过审 + 本人待审核），刷新下拉选项 */
+const loadBrands = async () => {
+  try {
+    const list = await getBrands()
+    brandOptions.value = Array.isArray(list) ? list : []
+  } catch (e) {
+    // 拦截器已提示；下拉空了让用户也能手输新品牌
+    brandOptions.value = []
+  }
+}
+
+/** 选中品牌后，展示授权标记（品牌带授权图时点亮） */
+const onBrandSelect = (id) => {
+  const b = brandOptions.value.find((x) => x.id === id)
+  form.brandName = b?.name || ''
+  selectedBrandAuth.value = b?.authImage || ''
+}
+
+/** 新增品牌：授权图先传 /products/upload/image 拿 URL */
+const handleBrandAuthUpload = async (file) => {
+  if (!file?.type?.startsWith('image/')) {
+    ElMessage.warning('请选择图片文件')
+    return false
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    ElMessage.warning('图片大小不能超过 5MB')
+    return false
+  }
+  const fd = new FormData()
+  fd.append('file', file)
+  newBrand.uploadingAuth = true
+  try {
+    const res = await uploadImage(fd)
+    newBrand.authImage = res?.url || res
+    ElMessage.success('授权图已上传')
+    return true
+  } catch (e) {
+    return false
+  } finally {
+    newBrand.uploadingAuth = false
+  }
+}
+
+/** 提交新品牌（进入待审核）；同名已通过的品牌会直接返回，可直接选中 */
+const submitBrand = async () => {
+  if (!newBrand.name.trim()) {
+    ElMessage.warning('请填写品牌名')
+    return
+  }
+  brandSubmitting.value = true
+  try {
+    const created = await createBrand({
+      name: newBrand.name.trim(),
+      ...(newBrand.authImage ? { authImage: newBrand.authImage } : {})
+    })
+    await loadBrands()
+    // 落地：选中刚提交（或已存在的同名）品牌
+    form.brandId = created?.id
+    form.brandName = created?.name || newBrand.name.trim()
+    selectedBrandAuth.value = created?.authImage || ''
+    brandDialogVisible.value = false
+    newBrand.name = ''
+    newBrand.authImage = ''
+    ElMessage.success('品牌已提交，平台审核通过后即可选用')
+  } catch (e) {
+    // 拦截器已提示（同名未过审时报 Conflict）
+  } finally {
+    brandSubmitting.value = false
+  }
 }
 
 const handleShelfToggle = (row) => {
@@ -754,7 +887,7 @@ const removeDescriptionImage = (index) => {
 /* ===== 商品品种（规格） ===== */
 
 const addSpec = () => {
-  form.specs.push({ name: '', price: 0, stock: 0, status: 'off', image: '' })
+  form.specs.push({ name: '', price: 0, originalPrice: 0, stock: 0, status: 'off', image: '' })
 }
 
 const removeSpec = (index) => {
@@ -1667,13 +1800,22 @@ onMounted(fetchList)
         </el-form-item>
         </div>
         <div class="span-full form-pair">
-        <el-form-item label="价格" prop="price">
+        <el-form-item label="售价" prop="price">
           <el-input-number
             v-model="form.price"
             :min="0"
             :precision="2"
             style="width: 100%"
           />
+        </el-form-item>
+        <el-form-item label="划线价(原价)">
+          <el-input-number
+            v-model="form.originalPrice"
+            :min="0"
+            :precision="2"
+            style="width: 100%"
+          />
+          <div class="form-tip">需 ≥ 售价才生效；买家端售价旁展示「原价」删除线</div>
         </el-form-item>
         <el-form-item label="总库存" prop="stock">
           <el-input-number
@@ -1699,7 +1841,45 @@ onMounted(fetchList)
             库存为 0，保存后将自动下架（补货后可再手动上架）
           </div>
         </el-form-item>
+        <el-form-item label="单用户限购">
+          <el-input-number
+            v-model="form.perLimit"
+            :min="0"
+            :precision="0"
+            style="width: 100%"
+          />
+          <div class="form-tip">0 = 不限购；买家下单时按「每人累计已购」拦截</div>
+        </el-form-item>
         </div>
+        <el-form-item label="品牌" class="span-full">
+          <div class="brand-field">
+            <el-select
+              v-model="form.brandId"
+              filterable
+              clearable
+              placeholder="选择或搜索品牌"
+              style="min-width: 260px"
+              @change="onBrandSelect"
+            >
+              <el-option
+                v-for="b in brandOptions"
+                :key="b.id"
+                :label="b.name"
+                :value="b.id"
+              />
+            </el-select>
+            <el-button size="default" @click="brandDialogVisible = true">
+              <el-icon><Plus /></el-icon>新增品牌
+            </el-button>
+            <span v-if="form.brandId && form.brandName" class="brand-meta">
+              {{ form.brandName }}
+              <el-tooltip v-if="selectedBrandAuth" content="品牌授权" :show-after="300">
+                <el-icon class="brand-auth-ico"><CircleCheck /></el-icon>
+              </el-tooltip>
+            </span>
+          </div>
+          <div class="form-tip">品牌来自全局共享字典，新增需平台审核后生效</div>
+        </el-form-item>
         <el-form-item label="毛利率" class="span-full">
           <el-input-number
             v-model="form.margin"
@@ -1871,6 +2051,14 @@ onMounted(fetchList)
                   style="width: 90px"
                 />
                 <el-input-number
+                  v-model="spec.originalPrice"
+                  :min="0"
+                  :precision="2"
+                  :controls="false"
+                  placeholder="原价"
+                  style="width: 90px"
+                />
+                <el-input-number
                   v-model="spec.stock"
                   :min="0"
                   :precision="0"
@@ -2009,6 +2197,46 @@ onMounted(fetchList)
           @click="handleSubmit"
         >
           确定
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 新增品牌：（选填授权图；提交后进平台审核，通过前仅自己可见可选用） -->
+    <el-dialog
+      v-model="brandDialogVisible"
+      title="新增品牌"
+      width="min(440px, 92vw)"
+      destroy-on-close
+    >
+      <el-form :model="newBrand" label-width="0">
+        <el-form-item>
+          <el-input
+            v-model="newBrand.name"
+            placeholder="品牌名，如 小米 / 华为"
+            maxlength="100"
+          />
+        </el-form-item>
+        <el-form-item label="品牌授权（选填）">
+          <el-upload
+            :show-file-list="false"
+            :before-upload="handleBrandAuthUpload"
+            accept="image/*"
+          >
+            <div v-if="newBrand.authImage" class="auth-upload-preview">
+              <el-image :src="newBrand.authImage" fit="cover" style="width: 100px; height: 64px" />
+              <span class="auth-upload-del" @click.stop="newBrand.authImage = ''">×</span>
+            </div>
+            <el-button v-else type="primary" plain :loading="newBrand.uploadingAuth">
+              {{ newBrand.uploadingAuth ? '上传中…' : '上传授权图' }}
+            </el-button>
+          </el-upload>
+          <div class="form-tip">部分平台要求提供品牌授权才能上架品牌商品；先传图片，审核时一并核验</div>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="brandDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="brandSubmitting" @click="submitBrand">
+          提交审核
         </el-button>
       </template>
     </el-dialog>
@@ -2811,6 +3039,49 @@ onMounted(fetchList)
   grid-template-columns: 1fr 1fr;
   column-gap: 24px;
   min-width: 0;
+}
+
+/* 品牌选择：下拉 + 新增按钮 + 已选授权标记排成一行 */
+.brand-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.brand-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #666;
+}
+
+.brand-auth-ico {
+  color: #52c41a;
+  cursor: help;
+}
+
+/* 新增品牌弹窗里的授权图预览 */
+.auth-upload-preview {
+  position: relative;
+  display: inline-block;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.auth-upload-del {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  width: 20px;
+  height: 20px;
+  line-height: 18px;
+  text-align: center;
+  border-radius: 50%;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  cursor: pointer;
 }
 
 .intro-pair {

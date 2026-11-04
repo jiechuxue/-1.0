@@ -555,7 +555,22 @@ const loadDetail = async () => {
  */
 const qtyUpperBound = computed(() => {
   const stock = Number(activeStock.value)
-  return Number.isFinite(stock) && stock > 0 ? stock : 0
+  if (!Number.isFinite(stock) || stock <= 0) return 0
+  // 限购：同一买家累计最多可买 perLimit 件（后端才有准确「已购量」，前端按单笔上限引导）
+  const perLimit = Number(goodsInfo.value?.perLimit)
+  if (Number.isFinite(perLimit) && perLimit > 0) return Math.min(stock, perLimit)
+  return stock
+})
+
+/** 划线价（原价）：选中品种且该品种设了原价则用品种原价，否则回落到商品级原价；无则 0 */
+const activeOriginalPrice = computed(() => {
+  const specOrig = Number((active.value as any)?.originalPrice) || 0
+  const hasSpec = active.value && specOrig > 0
+  const orig = hasSpec
+    ? specOrig
+    : Number(goodsInfo.value?.originalPrice) || 0
+  const cur = Number(priceText.value) // 当前生效售价
+  return orig > 0 && cur > 0 && orig > cur ? orig : 0
 })
 
 /** + 号是否可用：有货、且还没到库存上限 */
@@ -1078,6 +1093,7 @@ onBeforeUnmount(() => {
         <div class="info-header">
           <h1 class="title">{{ goodsInfo.name }}</h1>
           <div class="tags">
+            <span v-if="goodsInfo.brandName" class="tag tag-brand">{{ goodsInfo.brandName }}</span>
             <span v-if="conditionText" class="tag tag-blue">{{ conditionText }}</span>
             <span v-if="goodsInfo.category" class="tag tag-gray">{{ goodsInfo.category }}</span>
             <span v-if="stockStatus.text" class="tag tag-stock" :class="stockStatus.tone">
@@ -1091,10 +1107,18 @@ onBeforeUnmount(() => {
           <div class="price-row">
             <span class="price-symbol">￥</span>
             <span class="price-num">{{ priceText }}</span>
+            <!-- 划线价（原价）：仅当 > 当前售价时展示删除线 -->
+            <span v-if="activeOriginalPrice" class="price-orig">
+              <del>￥{{ activeOriginalPrice.toFixed(2) }}</del>
+            </span>
           </div>
           <div class="price-notes">
             <span class="note-chip">含税运</span>
             <span class="note-chip">7 天无理由退换</span>
+            <!-- 限购提示：商品设置限购时展示（后端按累计已购真实拦截） -->
+            <span v-if="Number(goodsInfo.perLimit) > 0" class="note-chip note-limit">
+              每人限购 {{ goodsInfo.perLimit }} 件
+            </span>
           </div>
         </div>
         </div><!-- /buy-card-fixed -->
@@ -1619,6 +1643,13 @@ html.dark .img-nav {
   font-size: 12px;
 }
 
+/* 品牌标签：与蓝色/灰色错开，用品牌色加深区分 */
+.tag-brand {
+  color: #b45309;
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.24);
+}
+
 .tag-blue {
   color: var(--brand);
   background: var(--brand-soft);
@@ -1680,6 +1711,19 @@ html.dark .img-nav {
   font-variant-numeric: tabular-nums;
 }
 
+/* 划线价（原价）：售价旁灰色删除线，营造优惠感 */
+.price-orig {
+  align-self: flex-start;
+  margin: 4px 0 0 8px;
+  font-size: 16px;
+  color: var(--text-3);
+  font-weight: 400;
+}
+.price-orig del {
+  text-decoration-line: line-through;
+  text-decoration-color: var(--text-3);
+}
+
 .price-notes {
   display: flex;
   gap: 8px;
@@ -1694,6 +1738,13 @@ html.dark .img-nav {
   background: var(--bg-page);
   color: var(--text-2);
   font-size: 12px;
+}
+
+/* 限购提示：橙色强调「每人限购」，与普通备注区分 */
+.note-limit {
+  color: #b45309;
+  border-color: rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.08);
 }
 
 /* 描述 */

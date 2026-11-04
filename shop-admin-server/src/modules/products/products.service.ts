@@ -8,6 +8,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, SelectQueryBuilder } from 'typeorm';
 import { join, relative } from 'path';
 import { Product } from './entities/product.entity';
+import { Brand } from './entities/brand.entity';
 import { User } from '../users/entities/user.entity';
 import { Order } from '../orders/entities/order.entity';
 import {
@@ -32,6 +33,8 @@ export class ProductsService {
     private readonly userRepository: Repository<User>,
     @InjectRepository(Order)
     private readonly orderRepository: Repository<Order>,
+    @InjectRepository(Brand)
+    private readonly brandRepository: Repository<Brand>,
   ) {}
 
   /**
@@ -111,6 +114,7 @@ export class ProductsService {
   ): Array<{
     name: string;
     price: number;
+    originalPrice?: number;
     stock: number;
     image?: string;
     images?: string[];
@@ -124,10 +128,16 @@ export class ProductsService {
               .filter((u: unknown) => typeof u === 'string' && u.trim())
               .map((u: string) => u.trim())
           : [];
+        const price = Number.isFinite(Number(item.price)) ? Number(item.price) : 0;
+        const originalPrice = Number.isFinite(Number(item.originalPrice))
+          ? Number(item.originalPrice)
+          : 0;
         return {
           name:
             typeof item.name === 'string' ? item.name.trim() : '',
-          price: Number.isFinite(Number(item.price)) ? Number(item.price) : 0,
+          price,
+          // 规格级划线价：>0 才带，否则去掉（买家端删线只在 originalPrice > price 时画）
+          ...(originalPrice > 0 ? { originalPrice } : {}),
           stock: Number.isFinite(Number(item.stock)) ? Number(item.stock) : 0,
           ...(typeof item.image === 'string' && item.image.trim()
             ? { image: item.image.trim() }
@@ -137,6 +147,44 @@ export class ProductsService {
       })
       .filter((item) => item.name !== '');
     return list.length ? list : null;
+  }
+
+  /**
+   * 划线价平台规则：原价 ≥ 售价才有意义（否则是虚假促销）。
+   * originalPrice <= 0（空 / 0 / 未设）跳过不拦；公用的 `who` 让报错精确到商品还是某个品种。
+   */
+  private assertStrikethrough(
+    originalPrice: number | undefined | null,
+    price: number,
+    who: string,
+  ): void {
+    if (
+      typeof originalPrice === 'number' &&
+      originalPrice > 0 &&
+      price > 0 &&
+      originalPrice < price
+    ) {
+      throw new BadRequestException(`${who}的划线价不能低于售价`);
+    }
+  }
+
+  /** 逐品种校验划线价 ≥ 其售价（normalizeSpecs 已把 originalPrice<=0 的条目去掉，这里只拦真实的违规） */
+  private validateSpecsStrikethrough(
+    specs: Array<{ name: string; price: number; originalPrice?: number }> | null,
+  ): void {
+    if (!Array.isArray(specs)) return;
+    for (const s of specs) {
+      this.assertStrikethrough(s.originalPrice, s.price, `品种「${s.name}」`);
+    }
+  }
+
+  /** 按 brandId 反查品牌名做快照；品牌不存在（如被停用）则回落 null */
+  private async resolveBrandName(
+    brandId: number | null | undefined,
+  ): Promise<string | null> {
+    if (!brandId) return null;
+    const brand = await this.brandRepository.findOne({ where: { id: brandId } });
+    return brand ? brand.name : null;
   }
 
   /**
@@ -284,6 +332,10 @@ export class ProductsService {
     product.descriptionImages = this.normalizeDescriptionImages(
       product.descriptionImages,
     );
+    // 划线价平台规则 + 品牌快照
+    this.assertStrikethrough(product.originalPrice, product.price, '商品');
+    this.validateSpecsStrikethrough(product.specs);
+    product.brandName = await this.resolveBrandName(product.brandId);
     const saved = await this.productRepository.save(product);
     const merchant = await this.findMerchantName(saved.merchantId);
     return ResponseWrapper.success(
@@ -539,6 +591,8 @@ export class ProductsService {
         name: product.name,
         image: product.image ?? null,
         price: product.price,
+        // 划线价（原价）：卡片据此在售价旁画删除线；无则 null，买家端判断 `originalPrice > price` 再画
+        originalPrice: product.originalPrice,
         category: product.category ?? null,
         sold: soldMap.get(product.id) ?? 0,
       }))
@@ -660,6 +714,10 @@ export class ProductsService {
     product.descriptionImages = this.normalizeDescriptionImages(
       product.descriptionImages,
     );
+    // 划线价平台规则 + 品牌快照（幂等：rest 未带对应字段时对既有值重校验/重解析也无副作用）
+    this.assertStrikethrough(product.originalPrice, product.price, '商品');
+    this.validateSpecsStrikethrough(product.specs);
+    product.brandName = await this.resolveBrandName(product.brandId);
 
     // 库存为 0 的商品不允许处于上架状态，分两种情形处理：
     //  · 原本在架、这次把库存改成 0 → 自动下架（上架时间按既有规则保留，不刷新）

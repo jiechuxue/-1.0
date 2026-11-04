@@ -245,10 +245,48 @@ export class OrdersService {
 
       // ③ 逐条扣库存。任一条扣不动就抛错 —— 整个事务回滚，
       //    不会出现「第一条扣了、第二条没扣」的半截订单
+
+      // 限购前置：同一商品在多条明细里重复出现时，按「本次合计」来判断，
+      // 而不是单行数量 —— 否则买家把 3 件拆成 2+1 两个明细就能绕过 perLimit。
+      const orderQtyByProduct = new Map<number, number>();
+      for (const line of lines) {
+        orderQtyByProduct.set(
+          line.productId,
+          (orderQtyByProduct.get(line.productId) ?? 0) + line.quantity,
+        );
+      }
+      // 同商品只查一次已购量（多明细同商品不必重复查库）
+      const limitChecked = new Set<number>();
+
       const snapshots: OrderItemSnapshot[] = [];
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
         const product = products[i];
+
+        // ③.5 限购拦截（商品级）：只对 perLimit > 0 生效（0/null 均表示不限购）。
+        //   ⚠ 只在「创建下单」时校验；下单后数量不可改，无需二次校验。
+        //   ⚠ 未付款的「待付款」单也占额度，防止靠不付款反复占位绕过限购。
+        const perLimit = Number(product.perLimit) || 0;
+        if (perLimit > 0 && !limitChecked.has(product.id)) {
+          limitChecked.add(product.id);
+          const row = await manager
+            .getRepository(Order)
+            .createQueryBuilder('o')
+            .select('COALESCE(SUM(o.quantity), 0)', 'total')
+            .where('o.userId = :uid AND o.productId = :pid AND o.status NOT IN (:...excluded)', {
+              uid: createOrderDto.userId,
+              pid: product.id,
+              excluded: ['已取消', '已退款'],
+            })
+            .getRawOne<{ productId: number; total: string }>();
+          const alreadyBought = Number(row?.total) || 0;
+          const thisOrder = orderQtyByProduct.get(product.id) ?? line.quantity;
+          if (alreadyBought + thisOrder > perLimit) {
+            throw new BadRequestException(
+              `「${product.name}」每人限购 ${perLimit} 件，您已购 ${alreadyBought} 件`,
+            );
+          }
+        }
 
         const deducted = await this.deductStock(manager, product.id, line.quantity);
         if (!deducted) {

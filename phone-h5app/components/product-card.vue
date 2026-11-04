@@ -9,7 +9,7 @@
 		</view>
 		<view class="name ellipsis-2">{{ item.name || '未命名商品' }}</view>
 		<view class="price tnum">
-			<text class="symbol">￥</text>{{ priceText }}
+			<text class="symbol">￥</text>{{ priceText }}<text v-if="showOrigPrice" class="price-orig"><text class="del">￥{{ showOrigPrice }}</text></text>
 		</view>
 	</view>
 </template>
@@ -42,6 +42,15 @@ export default {
 		priceText() {
 			const value = Number(this.item.price)
 			return Number.isFinite(value) ? value.toFixed(2) : '--'
+		},
+		/* 划线价（原价）：仅当原价 > 售价时展示删除线（平台规则，后端已校验原价≥售价） */
+		origPrice() {
+			const orig = Number(this.item.originalPrice)
+			const cur = Number(this.item.price)
+			return orig > 0 && cur > 0 && orig > cur ? orig : 0
+		},
+		showOrigPrice() {
+			return this.origPrice ? this.origPrice.toFixed(2) : ''
 		},
 		/* 列表已过滤掉缺货商品，这里只作为兜底：
 		   卡片以后若被复用到别处（相关推荐 / 收藏），直接就是对的。
@@ -137,5 +146,16 @@ export default {
 	font-size: 24rpx;
 	font-weight: 600;
 	margin-right: 2rpx;
+}
+
+.price-orig {
+	margin-left: 12rpx;
+	font-size: 22rpx;
+	font-weight: 400;
+	color: var(--text-3);
+}
+
+.price-orig .del {
+	text-decoration: line-through;
 }
 </style>

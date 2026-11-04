@@ -39,6 +39,42 @@ export class Product {
   })
   price: number;
 
+  /**
+   * 划线价（原价）：用于商家端在售价旁展示「原价」营造优惠感。
+   * ⚠ 平台规则：必须 ≥ 售价（price）才有效，否则请假促销 —— 服务层 create/update 有跨字段校验。
+   * 0 / null = 不设划线价（买家端不画删除线）。
+   */
+  @Column({
+    type: 'decimal',
+    precision: 10,
+    scale: 2,
+    default: 0,
+    transformer: {
+      to: (value: number) => value,
+      from: (value: string) => parseFloat(value),
+    },
+  })
+  originalPrice: number;
+
+  /**
+   * 单用户限购件数：同一买家对这个商品累计可购数量上限。
+   * ⚠ 0 / null 都表示不限购（别把 0 误读成「禁购」），买家端下单前按已购量拦截只对 >0 生效。
+   * 限购以商品为粒度（非规格级）。
+   */
+  @Column({ type: 'int', nullable: true, comment: '单用户限购件数，null/0=不限购' })
+  perLimit: number | null;
+
+  /**
+   * 品牌 id：全局共享品牌字典（Brand 表）的引用。
+   * 不建外键约束，保持松耦合 —— 品牌是跨商家共享字典，软删除走 status 不动 id。
+   */
+  @Column({ type: 'int', nullable: true })
+  brandId: number | null;
+
+  /** 品牌名快照：买家端 / 列表免 per-card join，直接在响应里带出来 */
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  brandName: string | null;
+
   /** 毛利率（% ，0-100）：纯利 ≈ 销售额 × 毛利率 / 100，商家在商品编辑里维护 */
   @Column({
     type: 'decimal',

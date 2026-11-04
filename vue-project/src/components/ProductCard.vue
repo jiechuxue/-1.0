@@ -78,6 +78,16 @@ const priceText = computed(() => {
   return Number.isFinite(value) ? value.toFixed(2) : '--'
 })
 
+/* 划线价（原价）：仅当原价 > 售价时展示删除线。priceText 已是两位小数串，这里直接数字比较 */
+const origPrice = computed(() => {
+  const orig = Number(props.item.originalPrice)
+  const cur = Number(props.item.price)
+  return orig > 0 && cur > 0 && orig > cur ? orig : 0
+})
+const showOrigPrice = computed(() =>
+  origPrice.value ? origPrice.value.toFixed(2) : ''
+)
+
 /* 库存：列表接口每条都带 stock，但**商品列表不展示库存数量**（2026-09-22 用户要求）。
    数量只在三个「买不买得成」的决策点出现：商品详情页、购物车、确认订单页。
    列表卡片是一屏十几张的扫视场景，每张都挂一行数字只是噪音。 */
@@ -140,6 +150,8 @@ const ariaLabel = computed(() => {
     <span class="name" :title="item.name">{{ item.name || '未命名商品' }}</span>
     <span class="price">
       <span class="symbol">￥</span>{{ priceText }}
+      <!-- 划线价：仅当原价 > 售价时展示删除线（营造优惠感，平台规则已由后端校验） -->
+      <span v-if="origPrice" class="price-orig"><del>￥{{ showOrigPrice }}</del></span>
     </span>
   </button>
 </template>
@@ -269,11 +281,25 @@ html.dark .thumb {
 
 .price {
   /* 价格吸到卡片底部：margin-top:auto 吃掉名字下方的剩余空间 */
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
   padding: 4px 14px 0;
   margin-top: auto;
   font-size: 19px;
   font-weight: 700;
   color: var(--price);
+}
+
+/* 划线价（原价）：灰色小号删除线，弱于当前售价 */
+.price-orig {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+.price-orig del {
+  text-decoration-line: line-through;
+  text-decoration-color: var(--text-3);
 }
 
 /* 价格现在恒为卡片最后一行（库存行已去掉），靠这条兜住底部留白 */
