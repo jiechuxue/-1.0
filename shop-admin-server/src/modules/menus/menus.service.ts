@@ -68,47 +68,90 @@ export class MenusService implements OnModuleInit {
   }
 
   /**
-   * 商城客服账号：只让它在侧边栏看到「首页 / 消息中心 / 售后管理」三块。
-   * 建一次（幂等），首次重启时若无此账号则创建；已存在则不动。
+   * 商城客服账号。可见菜单通过 MENU_VISIBLE_SELECTORS 描述（见下），
+   * 命中集合的节点连同整棵子树一并显示；创建 / 已存在两种情况都统一写入该集合。
+   *
+   * 选择器按「分组用 label、叶子用 path」查找菜单表里的 id：
+   * 授了分组 → 整组子树带出；授了叶子 → 只挂出该叶子（其上级分组因「含可见子项」被保留）。
    */
+  private MENU_VISIBLE_SELECTORS: { label?: string; path?: string }[] = [
+    { path: '/admin/dashboard' }, // 仪表盘
+    { label: '消息中心' },
+    { label: '售后管理' },
+    // 商品管理分组按「子项逐个授」而非整组：只授 4 个子项，商品列表自然被剔除。
+    { path: '/admin/home-settings' }, // 首页运营
+    { path: '/admin/flash-sale' }, // 限时秒杀
+    { path: '/admin/reviews' }, // 评价管理
+    { path: '/admin/brands' }, // 品牌管理
+    // 用户管理同理：只授这 3 个叶子，普通用户/商家/店员管理/管理员不在集合里、不会带出。
+    { path: '/admin/merchant-applications' }, // 商家申请
+    { path: '/admin/unban-applications' }, // 解禁申请
+    { path: '/admin/real-name-verifications' }, // 实名认证
+  ];
+
   private CUSTOMER_SERVICE = {
     username: 'kefu',
     password: 'kefu123456',
     nickname: '商城客服',
+    realName: '商城客服',
+    phone: '13800000000',
+    email: 'kefu@youpin.dev',
+    bio: '商城官方客服，负责处理订单售后与平台消息反馈。',
   };
 
+  /** 把可见菜单选择器解析成菜单表里的实际 id 集合（找不到的跳过） */
+  private async resolveCustomerVisibleMenuIds(): Promise<number[]> {
+    const ids: number[] = [];
+    for (const sel of this.MENU_VISIBLE_SELECTORS) {
+      const row = await this.menuRepository.findOne({
+        where: sel.label ? { label: sel.label } : { path: sel.path },
+        select: ['id'],
+      });
+      if (row) ids.push(row.id);
+    }
+    return ids;
+  }
+
   private async seedCustomerServiceAccount() {
-    const { username } = this.CUSTOMER_SERVICE;
-    const exists = await this.userRepository.findOne({
+    const cs = this.CUSTOMER_SERVICE;
+    const { username } = cs;
+    const menusVisibleIds = await this.resolveCustomerVisibleMenuIds();
+
+    const existing = await this.userRepository.findOne({
       where: { username },
       select: ['id'],
     });
-    if (exists) return;
+    if (existing) {
+      // 号已存在（此前已建过）：刷新资料字段 + 可见菜单集合，让菜单配置的改动对老号也生效。
+      await this.userRepository.update(
+        existing.id,
+        {
+          nickname: cs.nickname,
+          realName: cs.realName,
+          phone: cs.phone,
+          email: cs.email,
+          bio: cs.bio,
+          isSubscribed: true,
+          menusVisibleIds,
+        } as any, // 不动用户名/密码/角色
+      );
+      console.log(
+        `[Menus] 已刷新商城客服账号 ${username}（侧边栏显示 ${menusVisibleIds.length} 个菜单块）`,
+      );
+      return;
+    }
 
     try {
-      const password = await bcrypt.hash(this.CUSTOMER_SERVICE.password, 10);
-      const dashboard = await this.menuRepository.findOne({
-        where: { path: '/admin/dashboard' },
-        select: ['id'],
-      });
-      const messagesGroup = await this.menuRepository.findOne({
-        where: { label: '消息中心' },
-        select: ['id'],
-      });
-      const aftersaleGroup = await this.menuRepository.findOne({
-        where: { label: '售后管理' },
-        select: ['id'],
-      });
-      const menusVisibleIds = [
-        dashboard?.id,
-        messagesGroup?.id,
-        aftersaleGroup?.id,
-      ].filter((id): id is number => id != null);
-
+      const password = await bcrypt.hash(cs.password, 10);
       const user = this.userRepository.create({
         username,
         password,
-        nickname: this.CUSTOMER_SERVICE.nickname,
+        nickname: cs.nickname,
+        realName: cs.realName,
+        phone: cs.phone,
+        email: cs.email,
+        bio: cs.bio,
+        isSubscribed: true,
         role: 'admin',
         isActive: true,
         registerMethod: 'admin_create',
@@ -186,25 +229,37 @@ export class MenusService implements OnModuleInit {
     parentId: number | null,
     onlyVisible: boolean,
     allowedIds: number[] | null,
+    inheritAllowed: boolean = false,
   ): MenuTreeNode[] {
     const allowed = allowedIds ? new Set(allowedIds) : null;
     return rows
       .filter((r) => (r.parentId ?? null) === parentId)
       .filter((r) => !onlyVisible || r.visible)
-      .map((r) => ({
-        id: r.id,
-        label: r.label,
-        path: r.path,
-        icon: r.icon,
-        sort: r.sort,
-        visible: r.visible,
-        children: this.buildTree(rows, r.id, onlyVisible, allowedIds),
-      }))
+      .map((r) => {
+        // 命中白名单、或已随上级进入集合（inheritAllowed）的节点，整棵子树全保留；
+        // 这也是「授了分组 → 分组下的子项一并可见」的关键：主车账号 menVisibleIds 里存的是
+        // 分组 id（消息中心 / 售后管理），子项 id 并不在集合里，若继续用集合收敛，子项会被
+        // 逐个删掉、整组只剩空壳（点了没反应 / 内容不全）。
+        const subtreeOpen = allowed ? allowed.has(r.id) || inheritAllowed : true;
+        return {
+          id: r.id,
+          label: r.label,
+          path: r.path,
+          icon: r.icon,
+          sort: r.sort,
+          visible: r.visible,
+          children: this.buildTree(rows, r.id, onlyVisible, allowedIds, subtreeOpen),
+        };
+      })
       // 账号限定可见菜单时：保留「在集合里的」与其「含可见子项的上级分组」，
-      // 让限定账号看到的分组树结构仍是完整的（如「售后管理」整组带出三个子项）
+      // 让限定账号看到的分组树结构仍是完整的（如「售后管理」整组带出三个子项）。
+      // 上级分组自己不在集合里、且子树里也没有任何被授权节点时才被裁掉。
       .filter(
         (node) =>
-          !allowed || allowed.has(node.id) || node.children.length > 0,
+          !allowed ||
+          allowed.has(node.id) ||
+          inheritAllowed ||
+          node.children.length > 0,
       );
   }
 

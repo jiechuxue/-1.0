@@ -41,86 +41,15 @@ const drawerVisible = ref(false)
 // 是否为移动端（< 768px）
 const isMobile = ref(false)
 
-// 菜单项配置。侧边栏菜单默认从后端 /menus（可见树）拉取，管理员可在「菜单管理」页
-// 配置侧边栏的显示与内容；这里保留一份写死的结构作为**兜底**——后端没起 / 取不到 /
-// 菜单表为空时退回它，保证侧边栏永不白屏。
 // ⚠ 叶子项 index = 路径（含 ?role=/?tab=/?group= 等 query），el-menu 高亮靠它精确匹配；
 //   「只负责展开、不跳转」的分组父级用 `group-xxx` 伪路径，避免与子项双重高亮。
-const groupItems = (path, groups) =>
-  groups.map((group) => ({ index: `${path}?group=${group.key}`, label: group.title }))
-
 const MENU_ICON = menuIcons.map
 
-// ===== 兜底菜单（原写死结构 + 系统管理→菜单管理）=====
-// 用图标名字符串经 MENU_ICON 映射成组件，与 DB 树同一套映射，避免重复维护组件引用
-const FALLBACK_MENU = [
-  { index: '/admin/dashboard', label: '仪表盘', icon: MENU_ICON.odometer },
-  {
-    index: 'group-users',
-    label: '用户管理',
-    icon: MENU_ICON.user,
-    children: [
-      { index: '/admin/users?role=user', label: '普通用户' },
-      { index: '/admin/users?role=merchant&isOwner=true', label: '商家' },
-      { index: '/admin/users?role=merchant&isOwner=false', label: '店员管理' },
-      { index: '/admin/users?role=admin', label: '管理员' },
-      { index: '/admin/merchant-applications', label: '商家申请' },
-      { index: '/admin/unban-applications', label: '解禁申请' },
-      { index: '/admin/real-name-verifications', label: '实名认证' }
-    ]
-  },
-  {
-    index: 'group-products',
-    label: '商品管理',
-    icon: MENU_ICON.goods,
-    children: [
-      { index: '/admin/home-settings', label: '首页运营' },
-      { index: '/admin/flash-sale', label: '限时秒杀' },
-      { index: '/admin/products', label: '商品列表' },
-      { index: '/admin/reviews', label: '评价管理' },
-      { index: '/admin/brands', label: '品牌管理' }
-    ]
-  },
-  {
-    index: 'group-messages',
-    label: '消息中心',
-    icon: MENU_ICON.chat,
-    children: [
-      { index: '/admin/messages?tab=chat', label: MESSAGE_TAB_LABELS.chat },
-      { index: '/admin/messages?tab=notice', label: MESSAGE_TAB_LABELS.notice }
-    ]
-  },
-  { index: '/admin/coupons', label: '优惠券', icon: MENU_ICON.ticket },
-  { index: '/admin/orders', label: '订单管理', icon: MENU_ICON.list },
-  {
-    index: 'group-aftersales',
-    label: '售后管理',
-    icon: MENU_ICON.service,
-    children: [
-      { index: '/admin/aftersales', label: '订单售后' },
-      { index: '/admin/product-reports', label: '举报管理' },
-      { index: '/admin/feedbacks', label: '意见反馈' }
-    ]
-  },
-  {
-    index: 'group-docs',
-    label: '系统文档',
-    icon: MENU_ICON.notebook,
-    children: [
-      { index: 'doc-fields', label: '字段说明', children: groupItems('/admin/docs', DOC_GROUPS) },
-      { index: 'doc-logs', label: '系统日志', children: groupItems('/admin/logs', LOG_GROUPS) }
-    ]
-  },
-  {
-    index: 'group-system',
-    label: '系统管理',
-    icon: MENU_ICON.setting,
-    children: [{ index: '/admin/menus', label: '菜单管理' }]
-  }
-]
-
 // ===== DB 驱动的侧边栏菜单 =====
-const menuItems = ref(FALLBACK_MENU)
+// ⚠ 侧边栏**严格以当前账号的服务端可见树为准**，没有「取不到就回退到完整菜单」的兜底：
+// 客服账号 role 也是 'admin'，前端无法区分全量/受限账号，一旦回退就会把超管整叠菜单泄出来（串台）。
+// 改用「按账号缓存」：菜单按 userId 存 sessionStorage，同浏览器换账号，各账号只读自己的缓存，互不污染。
+const menuItems = ref([])
 // DB 菜单派生：叶子 index → 显示名 / 父级分组名（面包屑优先用 DB 里的显示名，改名跟着变）
 const dbLabelMap = ref({})
 const dbParentMap = ref({})
@@ -159,25 +88,65 @@ const collectLookups = (tree) => {
   return { labelMap, parentMap }
 }
 
-const applyFallbackMenu = () => {
-  menuItems.value = FALLBACK_MENU
+// 按账号缓存可见菜单（sessionStorage 按标签页隔离、按 userId 分键）。
+// 首次请求用缓存垫首屏、后端瞬时故障时也不至于空白；换账号 key 不同，天然不串台。
+const menuCacheKey = () => `admin.menu.${getUserId()}`
+const readMenuCache = () => {
+  try {
+    const raw = sessionStorage.getItem(menuCacheKey())
+    return raw ? JSON.parse(raw) : null
+  } catch {
+    return null
+  }
+}
+const writeMenuCache = (data) => {
+  try {
+    sessionStorage.setItem(menuCacheKey(), JSON.stringify(data))
+  } catch {
+    /* 隐私/禁用站点数据：跳过缓存，不影响本次渲染 */
+  }
+}
+const clearMenuCache = () => {
+  try {
+    sessionStorage.removeItem(menuCacheKey())
+  } catch {
+    /* 忽略 */
+  }
+}
+
+const applyEmptyMenu = () => {
+  menuItems.value = []
   dbLabelMap.value = {}
   dbParentMap.value = {}
 }
 
+const renderMenu = (tree) => {
+  menuItems.value = tree.map(mapMenuNode)
+  const { labelMap, parentMap } = collectLookups(tree)
+  dbLabelMap.value = labelMap
+  dbParentMap.value = parentMap
+}
+
 const loadMenu = async () => {
+  // 有本账号缓存先垫上：刷新 / 重登后首帧就显示当前账号自己的菜单，不闪现上一账号的
+  const cached = readMenuCache()
+  if (Array.isArray(cached) && cached.length) renderMenu(cached)
+
   try {
     const data = await getMenuTree()
     if (!Array.isArray(data) || !data.length) {
-      applyFallbackMenu()
+      // 后端明确说这个账号没有可见菜单（受限账号）→ 以空为准，绝不回退到完整菜单
+      clearMenuCache()
+      applyEmptyMenu()
       return
     }
-    menuItems.value = data.map(mapMenuNode)
-    const { labelMap, parentMap } = collectLookups(data)
-    dbLabelMap.value = labelMap
-    dbParentMap.value = parentMap
+    writeMenuCache(data)
+    renderMenu(data)
   } catch {
-    applyFallbackMenu()
+    // 取不到：保留已垫上的本账号缓存；确实没有就留空，不回退完整菜单造成串台
+    if (!(Array.isArray(cached) && cached.length)) {
+      applyEmptyMenu()
+    }
   }
 }
 
@@ -367,7 +336,10 @@ const handleMenuSelect = () => {
 const handleCommand = (command) => {
   if (command === 'logout') {
     // 全清：只删 token/userId 会把 username/nickname/role 留给下一个账号，
-    // 换人登录后顶栏会短暂显示上一个人的名字
+    // 换人登录后顶栏会短暂显示上一个人的名字。登出前还必须清掉本账号的内存菜单与
+    // 菜单缓存，否则下一个账号登录时首帧仍会显示这个人拉到的侧边栏（串台）。
+    clearMenuCache()
+    applyEmptyMenu()
     clearAuth()
     ElMessage.success('已退出登录')
     router.push('/')
