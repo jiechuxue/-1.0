@@ -5603,6 +5603,144 @@
         ]
       }
     },
+    "/api/menus": {
+      "get": {
+        "operationId": "MenusController_sidebar",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "侧边栏菜单（可见树，按账号过滤）",
+        "tags": [
+          "Menus"
+        ]
+      }
+    },
+    "/api/menus/admin": {
+      "get": {
+        "operationId": "MenusController_adminTree",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "菜单管理页全量树（含隐藏，需管理员）",
+        "tags": [
+          "Menus"
+        ]
+      }
+    },
+    "/api/menus/admin/reorder": {
+      "patch": {
+        "operationId": "MenusController_reorder",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReorderMenusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "批量重排菜单顺序",
+        "tags": [
+          "Menus"
+        ]
+      }
+    },
+    "/api/menus/admin/{id}": {
+      "delete": {
+        "operationId": "MenusController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "删除菜单（连子树）",
+        "tags": [
+          "Menus"
+        ]
+      },
+      "patch": {
+        "operationId": "MenusController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMenuDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Menu"
+                }
+              }
+            }
+          }
+        },
+        "summary": "更新菜单（显示/隐藏/改名/图标/排序/分组）",
+        "tags": [
+          "Menus"
+        ]
+      }
+    },
     "/api/dashboard/sales": {
       "get": {
         "description": "近 N 天（默认 7，上限 365）逐日销售额与订单数，按创建时间分组、缺失日补 0。仅管理员",
@@ -8199,6 +8337,111 @@
         },
         "required": [
           "action"
+        ]
+      },
+      "ReorderMenusDto": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "minItems": 1,
+            "description": "菜单 id 数组（按目标顺序），一次可传同一父级下的几个兄弟",
+            "example": [
+              1,
+              2,
+              3
+            ],
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "ids"
+        ]
+      },
+      "UpdateMenuDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "菜单显示名",
+            "example": "用户管理"
+          },
+          "icon": {
+            "type": "string",
+            "maxLength": 50,
+            "description": "图标名（字符串，前端映射成图标组件）",
+            "example": "user"
+          },
+          "parentId": {
+            "type": "number",
+            "description": "父级菜单 id（分组可改挂到别的分组，顶层可传 null/0）"
+          },
+          "sort": {
+            "type": "number",
+            "description": "同级排序（小在前）",
+            "example": 1
+          },
+          "visible": {
+            "type": "boolean",
+            "description": "是否在侧边栏显示"
+          }
+        }
+      },
+      "Menu": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "label": {
+            "type": "string",
+            "description": "菜单显示名（如「用户管理」）"
+          },
+          "path": {
+            "type": "string",
+            "nullable": true,
+            "description": "页面路径，含 query（如 /admin/users?role=user）——即侧边栏的 index，\n前端高亮需精确匹配。分组节点为 null（只展开不跳转）。"
+          },
+          "parentId": {
+            "type": "number",
+            "nullable": true,
+            "description": "父级菜单 id（顶层为 null），不加外键约束保持松耦合"
+          },
+          "icon": {
+            "type": "string",
+            "nullable": true,
+            "description": "图标名（存的字符串，前端映射成 ElementPlus 图标组件）"
+          },
+          "sort": {
+            "type": "number",
+            "description": "同级排序（小在前）"
+          },
+          "visible": {
+            "type": "boolean",
+            "description": "是否在侧边栏显示；false 时整组（含子树）不显示"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "path",
+          "parentId",
+          "icon",
+          "sort",
+          "visible",
+          "createdAt",
+          "updatedAt"
         ]
       }
     }

@@ -98,6 +98,16 @@ export class User {
   @Column({ type: 'json', nullable: true })
   permissions: string[] | null;
 
+  /**
+   * 该账号在管理后台侧边栏「只能看到的菜单 id 子集」（数组）。null = 不限制（看全量菜单）。
+   *
+   * 给特殊账号（如商城客服）用：只保留数组里列到的菜单项（连同它们的分组/子树结构），
+   * 其余菜单在侧边栏一律隐藏。只做**界面级**收起 —— 与 permission 的口径一致，
+   * 路由仍可经网址直达。
+   */
+  @Column({ type: 'json', nullable: true })
+  menusVisibleIds: number[] | null;
+
   @Column({ nullable: true })
   lastLoginAt: Date;
 

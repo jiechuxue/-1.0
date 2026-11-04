@@ -148,6 +148,13 @@ const routes = [
         name: 'Logs',
         component: () => import('@/views/logs/index.vue'),
         meta: { title: '系统日志' }
+      },
+      {
+        // 菜单管理：配置侧边栏菜单的显示与内容（显隐/改名/图标/排序/分组）。仅超管可见入口
+        path: 'menus',
+        name: 'Menus',
+        component: () => import('@/views/menus/index.vue'),
+        meta: { title: '菜单管理' }
       }
     ]
   }

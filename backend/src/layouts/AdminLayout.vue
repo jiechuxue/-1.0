@@ -6,23 +6,18 @@ import MenuTree from '@/components/MenuTree.vue'
 import { DOC_GROUPS } from '@/config/fieldDocs'
 import { LOG_GROUPS } from '@/config/logDocs'
 import { normalizeUserRole, userRoleLabel } from '@/config/userRoles'
+import { menuIcons } from '@/config/menuIcons'
+import { getMenuTree } from '@/api/menu'
 import {
   Fold,
   Expand,
-  Odometer,
-  User,
   Goods,
-  List,
-  Service,
   ArrowDown,
   Setting,
   Operation,
   Brush,
   Grid,
-  InfoFilled,
-  Notebook,
-  ChatDotRound,
-  Ticket
+  InfoFilled
 } from '@element-plus/icons-vue'
 import { unreadTotal, refreshMessageUnread } from '@/utils/messageUnread'
 import { getUserId, getUsername, clearAuth } from '@/utils/storage'
@@ -46,100 +41,145 @@ const drawerVisible = ref(false)
 // 是否为移动端（< 768px）
 const isMobile = ref(false)
 
-// 菜单项配置
-// ⚠ el-sub-menu 的 index 必须与任何子项的 index 不同，否则父级标题会跟子项一起
-//   被判定为选中状态（双重高亮）。所以「只负责展开、不负责跳转」的父级统一用
-//   `group-xxx` / `doc-xxx` 这类伪路径，不作为真实路由。
+// 菜单项配置。侧边栏菜单默认从后端 /menus（可见树）拉取，管理员可在「菜单管理」页
+// 配置侧边栏的显示与内容；这里保留一份写死的结构作为**兜底**——后端没起 / 取不到 /
+// 菜单表为空时退回它，保证侧边栏永不白屏。
+// ⚠ 叶子项 index = 路径（含 ?role=/?tab=/?group= 等 query），el-menu 高亮靠它精确匹配；
+//   「只负责展开、不跳转」的分组父级用 `group-xxx` 伪路径，避免与子项双重高亮。
 const groupItems = (path, groups) =>
   groups.map((group) => ({ index: `${path}?group=${group.key}`, label: group.title }))
 
-const menuItems = [
-  { index: '/admin/dashboard', label: '仪表盘', icon: Odometer },
+const MENU_ICON = menuIcons.map
+
+// ===== 兜底菜单（原写死结构 + 系统管理→菜单管理）=====
+// 用图标名字符串经 MENU_ICON 映射成组件，与 DB 树同一套映射，避免重复维护组件引用
+const FALLBACK_MENU = [
+  { index: '/admin/dashboard', label: '仪表盘', icon: MENU_ICON.odometer },
   {
-    // 「用户管理」按角色拆成三个二级列表，index 里的 ?role= 就是该页要展示的角色。
-    // 父级用伪路径，只负责展开、不跳转（否则会跟子项一起被判定为选中，双重高亮）。
     index: 'group-users',
     label: '用户管理',
-    icon: User,
+    icon: MENU_ICON.user,
     children: [
       { index: '/admin/users?role=user', label: '普通用户' },
-      // 商家按「店主 / 店员」分成两个独立菜单：
-      // ?isOwner=true 只看店主、?isOwner=false 只看店员，店员管理跟在商家底部
       { index: '/admin/users?role=merchant&isOwner=true', label: '商家' },
       { index: '/admin/users?role=merchant&isOwner=false', label: '店员管理' },
-      // 管理员不在商家那一档，放商家项之后
       { index: '/admin/users?role=admin', label: '管理员' },
-      // 商家入驻申请（用户端「设置 → 通用设置」提交的单子）。
-      // 放在「用户管理」下是因为它本质是用户身份的变更入口（普通用户 → 商家），
-      // 与用户列表同属一块内容，管理员在一个分组里就能看全。
       { index: '/admin/merchant-applications', label: '商家申请' },
-      // 商家解禁申请：被封禁的商家在商家端提交的申诉（登录被拦时弹窗提交，
-      // 或已登录在首页横幅提交）。审核通过 = 直接解封，所以归到用户管理这一组。
       { index: '/admin/unban-applications', label: '解禁申请' },
-      // 实名认证：用户端（设置 / 我的信息）提交的证件信息。审核通过 = 该账号完成实名，
-      // 是「普通用户 → 可开店 / 可提现」的前置资格，同属用户身份这一块。
       { index: '/admin/real-name-verifications', label: '实名认证' }
     ]
   },
   {
     index: 'group-products',
     label: '商品管理',
-    icon: Goods,
+    icon: MENU_ICON.goods,
     children: [
-      // 顺序按「配置在前、数据在后」排：首页运营是店铺门面的设置项，
-      // 商品列表是日常进出的数据页，把设置类放上面更符合从上往下的使用动线
       { index: '/admin/home-settings', label: '首页运营' },
       { index: '/admin/flash-sale', label: '限时秒杀' },
       { index: '/admin/products', label: '商品列表' },
-      // 评价管理：买家对商品的评价，平台可隐藏违规内容（不删数据，可恢复）
       { index: '/admin/reviews', label: '评价管理' },
-      // 品牌管理：商家提交的新品牌在这里通过/驳回，通过后全平台商家可选
       { index: '/admin/brands', label: '品牌管理' }
     ]
   },
   {
-    // 消息中心：拆成两个二级菜单 ——
-    //   · 客服会话：平台客服（AI/人工）与买家的会话收件箱，★红点挂在这一项
-    //   · 通知公告：平台广播的发送入口 + 发送历史
-    // 两者是同一个页面（/admin/messages），靠 ?tab= 区分，index 必须带上 tab
-    // 才能和子项对齐（同「用户管理」按 ?role= 拆菜单的做法）。
-    // 父级用伪路径，只负责展开、不跳转。
     index: 'group-messages',
     label: '消息中心',
-    icon: ChatDotRound,
+    icon: MENU_ICON.chat,
     children: [
       { index: '/admin/messages?tab=chat', label: MESSAGE_TAB_LABELS.chat },
       { index: '/admin/messages?tab=notice', label: MESSAGE_TAB_LABELS.notice }
     ]
   },
-  { index: '/admin/coupons', label: '优惠券', icon: Ticket },
-  { index: '/admin/orders', label: '订单管理', icon: List },
+  { index: '/admin/coupons', label: '优惠券', icon: MENU_ICON.ticket },
+  { index: '/admin/orders', label: '订单管理', icon: MENU_ICON.list },
   {
-    // 售后：订单善后（退换货/退款）+ 商品举报（买家投诉）都属「买家利益受损」的处置入口，
-    // 归到同一组，一处看全
     index: 'group-aftersales',
     label: '售后管理',
-    icon: Service,
+    icon: MENU_ICON.service,
     children: [
       { index: '/admin/aftersales', label: '订单售后' },
-      // 商品举报：买家在商品详情页提交的投诉在这里审核（仅记录结论，不下架商品）
       { index: '/admin/product-reports', label: '举报管理' },
-      // 意见反馈：买家对商城本身提的建议 / 报障。处置后回复会回显到买家端
-      // 的「客服回复」卡片，与举报同属「买家诉求处置」，一处看全
       { index: '/admin/feedbacks', label: '意见反馈' }
     ]
   },
   {
     index: 'group-docs',
     label: '系统文档',
-    icon: Notebook,
+    icon: MENU_ICON.notebook,
     children: [
-      // 三级菜单：内容分组直接铺到侧边栏，index 里的 ?group= 就是该页要展示的分组
       { index: 'doc-fields', label: '字段说明', children: groupItems('/admin/docs', DOC_GROUPS) },
       { index: 'doc-logs', label: '系统日志', children: groupItems('/admin/logs', LOG_GROUPS) }
     ]
+  },
+  {
+    index: 'group-system',
+    label: '系统管理',
+    icon: MENU_ICON.setting,
+    children: [{ index: '/admin/menus', label: '菜单管理' }]
   }
 ]
+
+// ===== DB 驱动的侧边栏菜单 =====
+const menuItems = ref(FALLBACK_MENU)
+// DB 菜单派生：叶子 index → 显示名 / 父级分组名（面包屑优先用 DB 里的显示名，改名跟着变）
+const dbLabelMap = ref({})
+const dbParentMap = ref({})
+
+// 把后端返回的原始树节点转成 MenuTree 要的形状（图标字符串→组件）
+const mapMenuNode = (node) => {
+  const hasChildren = Array.isArray(node.children) && node.children.length > 0
+  const icon = node.icon ? MENU_ICON[node.icon] : null
+  if (!hasChildren) {
+    return { index: node.path, label: node.label, icon }
+  }
+  return {
+    index: `group-${node.id}`,
+    label: node.label,
+    icon,
+    children: node.children.map(mapMenuNode)
+  }
+}
+
+// 遍历原始树，收集 叶子 index→显示名 与 叶子 index→父级分组名（供面包屑）
+const collectLookups = (tree) => {
+  const labelMap = {}
+  const parentMap = {}
+  const walk = (nodes, parentLabel) => {
+    for (const n of nodes) {
+      const isGroup = Array.isArray(n.children) && n.children.length > 0
+      if (isGroup) {
+        walk(n.children, n.label)
+      } else if (n.path) {
+        labelMap[n.path] = n.label
+        if (parentLabel) parentMap[n.path] = parentLabel
+      }
+    }
+  }
+  walk(tree, null)
+  return { labelMap, parentMap }
+}
+
+const applyFallbackMenu = () => {
+  menuItems.value = FALLBACK_MENU
+  dbLabelMap.value = {}
+  dbParentMap.value = {}
+}
+
+const loadMenu = async () => {
+  try {
+    const data = await getMenuTree()
+    if (!Array.isArray(data) || !data.length) {
+      applyFallbackMenu()
+      return
+    }
+    menuItems.value = data.map(mapMenuNode)
+    const { labelMap, parentMap } = collectLookups(data)
+    dbLabelMap.value = labelMap
+    dbParentMap.value = parentMap
+  } catch {
+    applyFallbackMenu()
+  }
+}
 
 // 走「分组菜单」的页面：path → 合法分组 key 列表
 const groupPageKeys = {
@@ -168,7 +208,8 @@ const routeLabelMap = {
   '/admin/feedbacks': '意见反馈',
   '/admin/messages': '消息中心',
   '/admin/docs': '字段说明',
-  '/admin/logs': '系统日志'
+  '/admin/logs': '系统日志',
+  '/admin/menus': '菜单管理'
 }
 
 // 二级路径 → 父级菜单标题（面包屑要渲染成「系统文档 / 字段说明」两级）
@@ -192,6 +233,9 @@ const parentLabelMap = {
 // 面包屑上「当前页」那一级的标题：用户管理页按当前角色细分
 // （优惠券页是单一一级菜单，标题固定「优惠券」，归属筛选收敛在页面 tabs，不走这里）
 const currentPageLabel = computed(() => {
+  // 优先用菜单页里配置过的显示名（改名后面包屑跟着变），再退回原有逻辑
+  const dbLabel = dbLabelMap.value[activeMenu.value]
+  if (dbLabel) return dbLabel
   if (route.path === '/admin/users') {
     const role = normalizeUserRole(route.query.role)
     if (role !== 'merchant') return userRoleLabel(role)
@@ -251,7 +295,7 @@ const defaultOpeneds = computed(() => {
       }
     })
   }
-  walk(menuItems)
+  walk(menuItems.value)
   return opened
 })
 
@@ -273,7 +317,8 @@ const docGroupTitle = computed(() => {
 const breadcrumbs = computed(() => {
   const label = currentPageLabel.value
   const list = [{ title: '首页', path: '/admin/dashboard' }]
-  const parent = parentLabelMap[route.path]
+  // 优先取菜单配置里的父级分组名（分组被改过名/移动后跟着变），再退回写死映射
+  const parent = dbParentMap.value[activeMenu.value] || parentLabelMap[route.path]
   if (parent) {
     list.push({ title: parent })
     if (label) list.push({ title: label })
@@ -370,6 +415,8 @@ onMounted(() => {
   window.addEventListener('resize', handleResize)
   refreshMessageUnread()
   unreadTimer = setInterval(refreshMessageUnread, 30000)
+  // 侧边栏菜单从后端拉取（失败/为空退回写死兜底，不影响首屏）
+  loadMenu()
 })
 onUnmounted(() => {
   window.removeEventListener('resize', handleResize)
