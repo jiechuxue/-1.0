@@ -38,7 +38,7 @@
 // 📌 本机局域网 IP（Windows: WLAN），仅供 H5 / 小程序开发调试兜底
 //    换网络后用这个命令查：
 //    node -e "console.log(Object.values(require('os').networkInterfaces()).flat().find(i=>i.family==='IPv4'&&!i.internal).address)"
-const LAN_HOST = '192.168.10.21'
+const LAN_HOST = '192.168.10.25'
 
 // 🔧 APP / 小程序用的服务器地址
 //
@@ -66,7 +66,7 @@ const LAN_HOST = '192.168.10.21'
 // ★ 这行是 APP / 小程序连线上后端的唯一入口，**不能注释掉**——一旦注释，
 //   下面的 `const MP_HOST = PROD_ORIGIN` 和 APP-PLUS 分支都会抛 ReferenceError，
 //   所有 import 到本文件的页面直接白屏。
-const PROD_ORIGIN = 'http://192.168.10.21:3000'
+const PROD_ORIGIN = 'http://192.168.10.25:3000'
 
 // 小程序用的地址（当前无域名，先跟 APP 共用 IP；有域名后换成 https）
 const MP_HOST = PROD_ORIGIN
