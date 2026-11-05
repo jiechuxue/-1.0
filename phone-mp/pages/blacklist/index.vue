@@ -2,12 +2,8 @@
 	<!-- 顶部安全区：写入运行时状态栏高度（uni 的 --status-bar-height 恒为 25px，iOS 刘海机不够） -->
 	<page-meta :page-style="'--nav-top:' + navTopPx + 'px'"></page-meta>
 	<view class="page">
-		<!-- 顶栏（与设置页同一套顶部样式） -->
-		<view class="topbar">
-			<view class="tb-btn" @click="goBack">‹</view>
-			<text class="tb-title">黑名单</text>
-			<view class="tb-btn is-ghost"></view>
-		</view>
+		<!-- 顶栏 -->
+		<nav-bar :title="'黑名单'" :fallback="'/pages/settings/index'" />
 
 		<view class="body">
 			<!-- 说明：黑名单只管本机，别说得像已经把对方封号了 -->
@@ -49,6 +45,7 @@
 </template>
 
 <script>
+import NavBar from '@/components/nav-bar.vue'
 import { getBlockList, unblockMerchant } from '@/common/chat-prefs'
 
 /** 头像占位配色，和消息中心保持一致口径 */
@@ -67,6 +64,7 @@ function hash(s) {
 }
 
 export default {
+	components: { NavBar },
 	data() {
 		return { list: [] }
 	},
@@ -134,45 +132,6 @@ export default {
 	min-height: 100vh;
 	background: var(--bg-page);
 	padding-bottom: calc(60rpx + env(safe-area-inset-bottom));
-}
-
-/* ===== 顶栏 ===== */
-.topbar {
-	position: sticky;
-	top: 0;
-	z-index: 20;
-	display: flex;
-	align-items: center;
-	gap: 12rpx;
-	padding: calc(16rpx + var(--nav-top)) 24rpx 16rpx;
-	background: rgba(255, 255, 255, 0.97);
-	backdrop-filter: saturate(180%) blur(12rpx);
-	border-bottom: 1rpx solid var(--border-soft);
-}
-
-.tb-btn {
-	width: 64rpx;
-	height: 64rpx;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	border-radius: 50%;
-	font-size: 44rpx;
-	line-height: 1;
-	color: var(--text-1);
-}
-
-.tb-btn.is-ghost {
-	visibility: hidden;
-}
-
-.tb-title {
-	flex: 1;
-	min-width: 0;
-	text-align: center;
-	font-size: 32rpx;
-	font-weight: 700;
-	color: var(--text-1);
 }
 
 /* ===== 内容 ===== */

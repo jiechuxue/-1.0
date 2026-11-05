@@ -3,11 +3,7 @@
 	<page-meta :page-style="'--nav-top:' + navTopPx + 'px'"></page-meta>
 	<view class="page">
 		<!-- ===== 顶部 ===== -->
-		<view class="top">
-			<view class="back" @click="goBack"><text class="back-arrow">‹</text></view>
-			<!-- 右上角不再放「⋯」：AI 说明已写在客服卡副标题里，顶栏保持干净 -->
-			<text class="top-title">平台客服</text>
-		</view>
+		<nav-bar :title="'平台客服'" />
 
 		<!-- ===== 在线客服卡 ===== -->
 		<view class="cs-card">
@@ -87,6 +83,7 @@
 </template>
 
 <script>
+import NavBar from '@/components/nav-bar.vue'
 import { getMerchants, getAiStatus } from '@/api/request'
 import RefundProgressSheet from '@/components/refund-progress-sheet.vue'
 
@@ -121,7 +118,7 @@ const QUESTIONS = [
 ]
 
 export default {
-	components: { RefundProgressSheet },
+	components: { NavBar, RefundProgressSheet },
 	data() {
 		return {
 			merchantId: 0,
@@ -246,14 +243,6 @@ export default {
 			}
 			uni.navigateTo({ url: '/pages/feedback/index' })
 		},
-		goBack() {
-			const pages = typeof getCurrentPages === 'function' ? getCurrentPages().length : 0
-			if (pages > 1) {
-				uni.navigateBack()
-				return
-			}
-			uni.reLaunch({ url: '/pages/index/index' })
-		},
 	},
 	onShow() {
 		this.authed = !!uni.getStorageSync('token')
@@ -267,46 +256,6 @@ export default {
 	min-height: 100vh;
 	background: var(--bg-page);
 	padding-bottom: calc(60rpx + env(safe-area-inset-bottom));
-}
-
-/* ===== 顶部 ===== */
-.top {
-	position: relative;
-	z-index: 1;
-	display: flex;
-	align-items: center;
-	gap: 16rpx;
-	padding: calc(16rpx + var(--nav-top)) 28rpx 16rpx;
-	/* UI 图顶栏是白底黑字：紫色渐变只留给下面的「在线客服」卡 */
-	background: var(--bg-page);
-}
-
-.back {
-	width: 56rpx;
-	height: 56rpx;
-	flex: none;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-}
-
-.back-arrow {
-	font-size: 40rpx;
-	line-height: 1;
-	color: var(--text-1);
-	transform: translateY(-4rpx);
-}
-
-.top-title {
-	/* 绝对居中：左侧有返回键，右侧（小程序）还有胶囊让位，flex 居中会偏 */
-	position: absolute;
-	left: 50%;
-	top: 50%;
-	transform: translate(-50%, -50%);
-	font-size: 32rpx;
-	font-weight: 800;
-	color: var(--text-1);
-	white-space: nowrap;
 }
 
 /* ===== 客服卡 ===== */
@@ -596,19 +545,4 @@ export default {
 	color: var(--text-3);
 }
 
-/**
- * 让开微信右上角胶囊按钮。
- *
- * 胶囊是微信画在右上角的**固定尺寸**原生控件：实测宽 87px、右边缘距屏幕 7px，
- * 合计占住右侧 94px。自绘导航栏不把它推开，右侧的动作按钮就会被盖住。
- *
- * ⚠ 这里必须用 px，不能用 rpx：
- *   胶囊不随屏幕宽度缩放，而 rpx 会等比缩放 —— 140rpx 在 375px 屏上只有 70px、
- *   在 430px 屏上 80px，两边都对不上 94px。取 100px = 94px 需求 + 6px 余量。
- *
- * H5 / App 没有胶囊，靠 #ifdef 排除。
- */
-.top {
-	padding-right: 100px;
-}
 </style>

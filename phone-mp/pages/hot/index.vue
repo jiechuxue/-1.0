@@ -161,7 +161,7 @@ export default {
 
 /* ===== 头图 ===== */
 .hero {
-	padding: calc(16rpx + var(--nav-top)) 24rpx 72rpx;
+	padding: calc(8rpx + var(--nav-top)) 24rpx 72rpx;
 	background: linear-gradient(135deg, #7b6cf6 0%, #6a5ae8 55%, #5b6ff5 100%);
 	border-radius: 0 0 40rpx 40rpx;
 }

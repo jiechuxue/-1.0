@@ -325,10 +325,11 @@ export default {
 /* ===== 头部 ===== */
 .hero {
 	background: linear-gradient(160deg, #3b2c1a 0%, #6b4d24 55%, #8a6428 100%);
-	padding: calc(18rpx + var(--nav-top)) 32rpx 96rpx;
+	padding: calc(12rpx + var(--nav-top)) 32rpx 96rpx;
 }
 
 .hero-top {
+	position: relative;
 	display: flex;
 	align-items: center;
 	gap: 16rpx;
@@ -352,8 +353,14 @@ export default {
 	transform: translateY(-4rpx);
 }
 
+/* 页面居中：绝对定位到整行中线，不受左侧返回键 / 右侧「规则」宽度影响；
+   top:50% 相对 56rpx 的返回键行 → 中线 = var(--nav-top) + 40rpx = 胶囊中线 */
 .hero-title {
-	flex: 1;
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 50%;
+	transform: translateY(-50%);
 	text-align: center;
 	font-size: 32rpx;
 	font-weight: 800;
@@ -362,6 +369,7 @@ export default {
 
 .rules {
 	flex: none;
+	margin-left: auto;
 	font-size: 24rpx;
 	color: rgba(247, 236, 210, 0.85);
 }

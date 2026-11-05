@@ -38,9 +38,9 @@
 // 📌 本机局域网 IP（Windows: WLAN），仅供 H5 / 小程序开发调试兜底
 //    换网络后用这个命令查：
 //    node -e "console.log(Object.values(require('os').networkInterfaces()).flat().find(i=>i.family==='IPv4'&&!i.internal).address)"
-// 2026-10-27 实测：本机 WLAN 已从 .22 变成 .28（DHCP 重新分配），
-// 旧值 .22 连不通（curl 返回 000），改这一行即可。换网络后再用上面的 node 命令查一次。
-const LAN_HOST = '192.168.10.28'
+// 2026-11-04 实测：本机 WLAN 已变成 .25（DHCP 重新分配），
+// 旧值 .28 连不通（curl 返回 000），改这一行即可。换网络后再用上面的 node 命令查一次。
+const LAN_HOST = '192.168.10.25'
 
 // 🔧 APP / 小程序用的服务器地址
 //
@@ -336,8 +336,33 @@ const doRequest = (options, retried) => {
 }
 
 /** 商品列表：一次性拉全量（网页端已取消分页，前端不再翻页） */
-export const getProductList = (params = {}) =>
-  request({ url: '/products', data: { pageSize: 1000, ...params } })
+const PRODUCTS_TTL = 30 * 1000
+// 内存热缓存：短时间内的商品列表重复读直接命中，避免首页/搜索/店铺/人气每页各拉一次 1000 条
+const productCache = new Map() // key(参数串) -> { at, data }
+const productInflight = new Map() // key(参数串) -> 进行中 Promise：并发去重，同一请求未返回前复用同一次
+
+export const getProductList = (params = {}) => {
+  const key = JSON.stringify(params || {})
+  const hit = productCache.get(key)
+  if (hit && Date.now() - hit.at < PRODUCTS_TTL) return Promise.resolve(hit.data)
+
+  const inflight = productInflight.get(key)
+  if (inflight) return inflight
+
+  const p = request({ url: '/products', data: { pageSize: 1000, ...params } })
+    .then((data) => {
+      productCache.set(key, { at: Date.now(), data })
+      productInflight.delete(key)
+      return data
+    })
+    .catch((err) => {
+      productCache.delete(key)
+      productInflight.delete(key)
+      throw err
+    })
+  productInflight.set(key, p)
+  return p
+}
 
 /** 热销榜：后端按真实成交量排序，只回在架且有货的商品 */
 export const getHotProducts = (limit = 3) =>

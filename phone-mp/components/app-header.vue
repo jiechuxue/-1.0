@@ -30,22 +30,18 @@ export default {
 	z-index: 20;
 	/* 设计图顶栏与页面同底色（浅蓝灰），不做白底 —— 白底会把搜索框衬得「陷进去」 */
 	background: var(--bg-page);
-	/**
-	 * 小程序端第一行必须压在胶囊按钮的中线上。
-	 *
-	 * 微信胶囊：顶 = 状态栏 + 4px，高 32px → 中线 = 状态栏 + 20px。
-	 * 我们这行：padding-top(2rpx) + 搜索框半高(36rpx) ≈ 状态栏 + 19px，与胶囊基本同高。
-	 * padding-top 归零：上边距全部收在这里，.bar 里再加就会破坏与胶囊的对齐。
-	 */
-	padding-top: calc(2rpx + var(--nav-top));
+	/* 状态栏高度即是顶栏起点（--nav-top 由 page-meta 写入运行时值） */
+	padding-top: var(--nav-top);
 }
 
 .bar {
 	display: flex;
 	align-items: center;
-	padding: 24rpx 32rpx 6rpx;
+	/* 上边距 4rpx：让 72rpx 搜索框的纵向中心压到胶囊中线（状态栏 + 20px）。
+	   72rpx 半高 36rpx ≈ 18px，4rpx ≈ 2px → 中心 = 2 + 18 = 20px，与胶囊同高居中。 */
+	padding: 4rpx 32rpx 6rpx;
 	/**
-	 * 让开微信右上角胶囊按钮。
+	 * 横向让开微信右上角胶囊按钮。
 	 *
 	 * 胶囊是微信画在右上角的**固定尺寸**原生控件：实测宽 87px、右边缘距屏幕 7px，
 	 * 合计占住右侧 94px。不把它推开，搜索框（flex:1）会一直顶到胶囊底下。

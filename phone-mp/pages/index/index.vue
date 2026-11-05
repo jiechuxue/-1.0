@@ -117,17 +117,10 @@
 			</view>
 
 			<!-- 失败态：给重试入口，而不是只留一行红字 -->
-			<view v-else-if="error" class="empty">
-				<text class="empty-icon">😵</text>
-				<text class="empty-text">{{ error }}</text>
-				<view class="empty-btn" @click="loadProducts(true)">重新加载</view>
-			</view>
+			<empty-state v-else-if="error" icon="😵" :text="error" btnText="重新加载" @btn="loadProducts(true)" />
 
 			<!-- 空结果：暂无商品 / 全缺货 -->
-			<view v-else-if="isEmpty" class="empty">
-				<text class="empty-icon">📦</text>
-				<text class="empty-text">{{ emptyText }}</text>
-			</view>
+			<empty-state v-else-if="isEmpty" icon="📦" :text="emptyText" />
 
 			<view v-else class="grid">
 				<!-- 每个卡片外面必须包一层页面自己的 .cell：
@@ -149,6 +142,7 @@
 import AppHeader from '@/components/app-header.vue'
 import TabBar from '@/components/tab-bar.vue'
 import ProductCard from '@/components/product-card.vue'
+import EmptyState from '@/components/empty-state.vue'
 import { visibleProducts } from '@/common/product'
 import { getProductList, getHotProducts, getHomeSettings, fullImage } from '@/api/request'
 
@@ -215,7 +209,7 @@ const DEFAULT_SETTINGS = () => ({
 })
 
 export default {
-	components: { AppHeader, TabBar, ProductCard },
+	components: { AppHeader, TabBar, ProductCard, EmptyState },
 	data() {
 		return {
 			allProducts: [],
@@ -762,38 +756,6 @@ export default {
 .skeleton-line + .skeleton-line {
 	margin-top: -4rpx;
 	margin-bottom: 24rpx;
-}
-
-/* ===== 空 / 错误态 ===== */
-.empty {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 18rpx;
-	padding: 90rpx 40rpx;
-	background: var(--bg-card);
-	border-radius: var(--radius-lg);
-	box-shadow: var(--shadow-card);
-}
-
-.empty-icon {
-	font-size: 72rpx;
-}
-
-.empty-text {
-	font-size: 27rpx;
-	color: var(--text-3);
-	text-align: center;
-}
-
-.empty-btn {
-	margin-top: 10rpx;
-	padding: 14rpx 40rpx;
-	border-radius: var(--radius-pill);
-	background: linear-gradient(90deg, #4a6ff5 0%, #7d5bee 100%);
-	color: #fff;
-	font-size: 26rpx;
-	font-weight: 600;
 }
 
 /* ===== 置顶按钮 ===== */

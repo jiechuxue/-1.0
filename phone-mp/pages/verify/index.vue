@@ -404,10 +404,12 @@ export default {
 	height: 96rpx;
 	padding-top: 16rpx;
 	box-sizing: border-box;
-	/* 自绘导航要自己让开状态栏：高度随状态栏加高，返回按钮/标题跟着下移 */
+	/* 自绘导航要自己让开状态栏：高度随状态栏加高，返回按钮/标题跟着下移。
+	   min-height = padding-top(8rpx) + 返回键 64rpx → 内容区正好 64rpx，
+	   按钮/标题中线 = var(--nav-top) + 8 + 32 = var(--nav-top) + 40rpx = 胶囊中线 */
 	height: auto;
-	min-height: calc(96rpx + var(--nav-top));
-	padding-top: calc(16rpx + var(--nav-top));
+	min-height: calc(72rpx + var(--nav-top));
+	padding-top: calc(8rpx + var(--nav-top));
 }
 
 .back {

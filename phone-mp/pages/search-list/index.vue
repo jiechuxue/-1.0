@@ -70,28 +70,19 @@
 				</view>
 			</view>
 
-			<view v-else-if="error" class="empty">
-				<text class="empty-icon">😵</text>
-				<text class="empty-text">{{ error }}</text>
-				<view class="empty-btn" @click="load(true)">重新加载</view>
-			</view>
+			<empty-state v-else-if="error" icon="😵" :text="error" btnText="重新加载" @btn="load(true)" />
 
-			<view v-else-if="!rows.length" class="empty">
-				<text class="empty-icon">📦</text>
-				<text class="empty-text">{{ emptyText }}</text>
-				<view class="empty-btn" @click="goInput">换个关键词</view>
-			</view>
+			<empty-state v-else-if="!rows.length" icon="📦" :text="emptyText" btnText="换个关键词" @btn="goInput" />
 
 			<view v-else class="grid">
-				<view v-for="p in rows" :key="p.id" class="card" @click="goDetail(p)">
-					<image v-if="imgOf(p)" class="thumb" :src="imgOf(p)" mode="aspectFill" lazy-load />
-					<view v-else class="thumb thumb-ph"></view>
-					<text class="name ellipsis-2">{{ p.name }}</text>
-					<view class="line">
-						<text class="price tnum">￥{{ yuan(p.price) }}</text>
-						<text v-if="soldOf(p) !== null" class="sold tnum">已售 {{ soldText(soldOf(p)) }}</text>
-					</view>
-				</view>
+				<product-card
+					v-for="p in rows"
+					:key="p.id"
+					class="grid-card"
+					:item="p"
+					:sold="soldOf(p)"
+					@select="goDetail"
+				/>
 			</view>
 
 			<text v-if="rows.length" class="foot">— 已显示全部 {{ total }} 件 —</text>
@@ -100,7 +91,9 @@
 </template>
 
 <script>
-import { getProductList, getSoldMap, getRatingMap, fullImage } from '@/api/request'
+import EmptyState from '@/components/empty-state.vue'
+import ProductCard from '@/components/product-card.vue'
+import { getProductList, getSoldMap, getRatingMap } from '@/api/request'
 import { visibleProducts, searchableText } from '@/common/product'
 import { addHistory } from '@/common/search-history'
 
@@ -122,13 +115,8 @@ const SORTS = [
 	{ key: 'rate', label: '好评率' },
 ]
 
-const FALLBACK_IMG =
-	'data:image/svg+xml;utf8,' +
-	encodeURIComponent(
-		'<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240"><rect width="100%" height="100%" fill="#eef2f7"/></svg>'
-	)
-
 export default {
+	components: { EmptyState, ProductCard },
 	data() {
 		return {
 			keyword: '',
@@ -141,7 +129,6 @@ export default {
 			loading: false,
 			error: '',
 			SORTS,
-			FALLBACK_IMG,
 		}
 	},
 	computed: {
@@ -185,23 +172,12 @@ export default {
 		},
 	},
 	methods: {
-		yuan(v) {
-			const n = Number(v)
-			return Number.isFinite(n) ? n.toFixed(2) : '--'
-		},
-		imgOf(p) {
-			const imgs = Array.isArray(p && p.images) ? p.images : []
-			return fullImage(imgs[0] || (p && p.image)) || FALLBACK_IMG
-		},
 		/** 没成交记录的商品返回 null —— 页面上就不显示「已售」，不编 0 */
 		soldOf(p) {
 			// 与 picks / shop 一致：sold-map 可能用 productId 也可能用数字 id 做键，两个都试
 			const map = this.soldMap || {}
 			const v = map[p.productId] != null ? map[p.productId] : map[String(Number(p && p.id))]
 			return Number.isFinite(Number(v)) ? Number(v) : null
-		},
-		soldText(n) {
-			return n >= 10000 ? (n / 10000).toFixed(1) + '万' : String(n)
 		},
 		/** 好评率 = 好评数 / 评价总数；没有评价按 0 参与排序（拿不到就不显示） */
 		rateOf(p) {
@@ -312,7 +288,8 @@ export default {
 	display: flex;
 	align-items: center;
 	gap: 18rpx;
-	padding: calc(14rpx + var(--nav-top)) 28rpx 16rpx;
+	/* 上边距 6rpx：68rpx 搜索框半高 34rpx≈17px，6rpx≈3px → 中心=3+17=20px，压到胶囊中线 */
+	padding: calc(6rpx + var(--nav-top)) 28rpx 16rpx;
 	background: var(--bg-card);
 }
 
@@ -468,52 +445,11 @@ export default {
 	justify-content: space-between;
 }
 
-.card {
+/* 2 列网格：卡片宽度沿用原来的两列比例 */
+.grid-card {
 	width: calc((100% - 18rpx) / 2);
+	box-sizing: border-box;
 	margin-bottom: 20rpx;
-	padding-bottom: 20rpx;
-	background: var(--bg-card);
-	border-radius: var(--radius-lg);
-	box-shadow: var(--shadow-card);
-	overflow: hidden;
-}
-
-.thumb {
-	width: 100%;
-	height: 300rpx;
-	background: #eef2f7;
-}
-
-.thumb-ph {
-	background: linear-gradient(135deg, #f7f9fc, #eef2f7);
-}
-
-.name {
-	display: block;
-	margin: 18rpx 18rpx 0;
-	font-size: 26rpx;
-	font-weight: 600;
-	line-height: 1.45;
-	color: var(--text-1);
-}
-
-.line {
-	display: flex;
-	align-items: baseline;
-	justify-content: space-between;
-	gap: 10rpx;
-	margin: 14rpx 18rpx 0;
-}
-
-.price {
-	font-size: 31rpx;
-	font-weight: 800;
-	color: var(--price);
-}
-
-.sold {
-	font-size: 20rpx;
-	color: var(--text-3);
 }
 
 /* ===== 骨架 / 空态 ===== */
@@ -541,36 +477,6 @@ export default {
 
 .sk-line + .sk-line {
 	margin-top: 14rpx;
-}
-
-.empty {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 18rpx;
-	padding: 100rpx 40rpx;
-	background: var(--bg-card);
-	border-radius: var(--radius-lg);
-}
-
-.empty-icon {
-	font-size: 72rpx;
-}
-
-.empty-text {
-	font-size: 26rpx;
-	color: var(--text-3);
-	text-align: center;
-}
-
-.empty-btn {
-	margin-top: 10rpx;
-	padding: 14rpx 40rpx;
-	border-radius: var(--radius-pill);
-	background: var(--brand-grad);
-	color: #fff;
-	font-size: 25rpx;
-	font-weight: 600;
 }
 
 /* ===== 底部 ===== */

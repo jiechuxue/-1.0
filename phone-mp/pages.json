@@ -26,7 +26,9 @@
 		{
 			"path": "pages/category/index",
 			"style": {
-				"navigationBarTitleText": "商品分类"
+				"navigationBarTitleText": "商品分类",
+				"enablePullDownRefresh": true,
+				"backgroundTextStyle": "dark"
 			}
 		},
 		{
@@ -40,7 +42,9 @@
 			"path": "pages/search-list/index",
 			"style": {
 				"navigationBarTitleText": "搜索结果",
-				"navigationStyle": "custom"
+				"navigationStyle": "custom",
+				"enablePullDownRefresh": true,
+				"backgroundTextStyle": "dark"
 			}
 		},
 		{
@@ -119,7 +123,9 @@
 			"path": "pages/coupon-center/index",
 			"style": {
 				"navigationBarTitleText": "领券中心",
-				"navigationStyle": "custom"
+				"navigationStyle": "custom",
+				"enablePullDownRefresh": true,
+				"backgroundTextStyle": "dark"
 			}
 		},
 		{
@@ -144,14 +150,18 @@
 			"path": "pages/notifications/index",
 			"style": {
 				"navigationBarTitleText": "消息通知",
-				"navigationStyle": "custom"
+				"navigationStyle": "custom",
+				"enablePullDownRefresh": true,
+				"backgroundTextStyle": "dark"
 			}
 		},
 		{
 			"path": "pages/flash/index",
 			"style": {
 				"navigationBarTitleText": "限时秒杀",
-				"navigationStyle": "custom"
+				"navigationStyle": "custom",
+				"enablePullDownRefresh": true,
+				"backgroundTextStyle": "dark"
 			}
 		},
 		{

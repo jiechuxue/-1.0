@@ -16,10 +16,7 @@
 
 		<view class="body">
 			<view v-if="loading" class="tip">加载中…</view>
-			<view v-else-if="!groups.length" class="empty">
-				<text class="empty-icon">🔔</text>
-				<text class="empty-txt">暂无平台通知</text>
-			</view>
+			<empty-state v-else-if="!groups.length" icon="🔔" text="暂无平台通知" />
 			<block v-else>
 				<view v-for="g in groups" :key="g.label" class="day">
 					<text class="day-label">{{ g.label }}</text>
@@ -54,12 +51,14 @@
 </template>
 
 <script>
+import EmptyState from '@/components/empty-state.vue'
 import { getMessagesHistory, markConversationRead } from '@/api/request'
 
 /** 平台通知的哨兵会话：merchantId=0 */
 const PLATFORM_CONV_ID = 0
 
 export default {
+	components: { EmptyState },
 	data() {
 		return {
 			loading: true,
@@ -161,11 +160,12 @@ export default {
 
 /* ===== 渐变头 ===== */
 .hero {
-	padding: calc(20rpx + var(--nav-top)) 28rpx 40rpx;
+	padding: calc(10rpx + var(--nav-top)) 28rpx 40rpx;
 	background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
 }
 
 .hero-top {
+	position: relative;
 	display: flex;
 	align-items: center;
 	gap: 18rpx;
@@ -187,8 +187,15 @@ export default {
 	color: #fff;
 }
 
+/* 页面居中：绝对定位到整行中线，不受左侧返回键 / 右侧「全部已读」宽度影响；
+   top:50% 相对 60rpx 的返回键行 → 中线 = var(--nav-top) + 40rpx = 胶囊中线 */
 .hero-title {
-	flex: 1;
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 50%;
+	transform: translateY(-50%);
+	text-align: center;
 	font-size: 36rpx;
 	font-weight: 700;
 	color: #fff;
@@ -196,6 +203,7 @@ export default {
 
 .readall {
 	flex: none;
+	margin-left: auto;
 	padding: 12rpx 26rpx;
 	border-radius: 999rpx;
 	background: rgba(255, 255, 255, 0.22);
@@ -218,23 +226,6 @@ export default {
 .tip {
 	padding: 120rpx 0;
 	text-align: center;
-	font-size: 26rpx;
-	color: var(--text-3);
-}
-
-.empty {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 16rpx;
-	padding: 140rpx 0;
-}
-
-.empty-icon {
-	font-size: 64rpx;
-}
-
-.empty-txt {
 	font-size: 26rpx;
 	color: var(--text-3);
 }

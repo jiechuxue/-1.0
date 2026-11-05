@@ -3,11 +3,7 @@
 	<page-meta :page-style="'--nav-top:' + navTopPx + 'px'"></page-meta>
 	<view class="page">
 		<!-- 顶部栏 -->
-		<view class="topbar">
-			<view class="topbar-btn" @click="goBack">‹</view>
-			<text class="topbar-title">我的订单</text>
-			<view class="topbar-btn placeholder"></view>
-		</view>
+		<nav-bar :title="'我的订单'" :fallback="'/pages/mine/index'" />
 
 		<!-- 状态页签：角标是该状态的**真实订单数**，没有就整个不显示 -->
 		<view class="tabs">
@@ -36,21 +32,15 @@
 		</view>
 
 		<!-- 未登录 -->
-		<view v-if="!loggedIn" class="empty app-card">
-			<text class="empty-icon">📦</text>
-			<text class="empty-text">登录后查看你的订单</text>
-			<view class="empty-btn" @click="goLogin">去登录</view>
-		</view>
+		<empty-state v-if="!loggedIn" icon="📦" text="登录后查看你的订单" btnText="去登录" @btn="goLogin" />
 
 		<!-- 加载中 -->
 		<view v-else-if="loading && !orders.length" class="tip">加载中…</view>
 
 		<!-- 空态：区分「一单都没有」和「当前页签下没有」 -->
-		<view v-else-if="!visibleOrders.length" class="empty app-card">
-			<text class="empty-icon">🧾</text>
-			<text class="empty-text">{{ emptyText }}</text>
+		<empty-state v-else-if="!visibleOrders.length" icon="🧾" :text="emptyText">
 			<view v-if="!orders.length" class="empty-btn" @click="goHome">去逛逛</view>
-		</view>
+		</empty-state>
 
 		<!-- 订单列表 -->
 		<view v-else class="list">
@@ -63,7 +53,7 @@
 
 				<!-- 商品行（点进订单详情） -->
 				<view class="g-row" @click="openOrder(o)">
-					<image class="g-thumb" :src="imageOf(o)" mode="aspectFill" />
+					<image class="g-thumb" :src="imageOf(o)" mode="aspectFill" lazy-load />
 					<view class="g-info">
 						<text class="g-name ellipsis">{{ o.productName || '未命名商品' }}</text>
 						<text v-if="o.specName" class="g-spec ellipsis">{{ o.specName }}</text>
@@ -122,7 +112,9 @@ import {
 	getShopInfo,
 	fullImage,
 } from '@/api/request'
+import NavBar from '@/components/nav-bar.vue'
 import CashierSheet from '@/components/cashier-sheet.vue'
+import EmptyState from '@/components/empty-state.vue'
 
 /** 状态 → 颜色调性（待付款是「要你动手」的暖色，进行中是品牌色，终态是灰） */
 const STATUS_TONE = {
@@ -165,7 +157,7 @@ const FALLBACK_IMG =
 	)
 
 export default {
-	components: { CashierSheet },
+	components: { NavBar, CashierSheet, EmptyState },
 	data() {
 		return {
 			loggedIn: false,
@@ -510,42 +502,6 @@ export default {
 	box-shadow: var(--shadow-card);
 }
 
-/* ===== 顶部栏 ===== */
-.topbar {
-	position: sticky;
-	top: 0;
-	z-index: 20;
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 12rpx;
-	padding: calc(16rpx + var(--nav-top)) 20rpx 12rpx;
-	background: rgba(255, 255, 255, 0.96);
-	backdrop-filter: saturate(180%) blur(12rpx);
-}
-
-.topbar-btn {
-	width: 64rpx;
-	height: 64rpx;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	border-radius: 50%;
-	background: #f1f5f9;
-	color: var(--text-1);
-	font-size: 40rpx;
-}
-
-.topbar-btn.placeholder {
-	background: transparent;
-}
-
-.topbar-title {
-	font-size: 32rpx;
-	font-weight: 700;
-	color: var(--text-1);
-}
-
 /* ===== 状态页签 ===== */
 .tabs {
 	display: flex;
@@ -818,25 +774,6 @@ export default {
 	padding: 140rpx 40rpx;
 	text-align: center;
 	font-size: 26rpx;
-	color: var(--text-3);
-}
-
-.empty {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 18rpx;
-	margin: 40rpx 32rpx 0;
-	padding: 110rpx 40rpx;
-}
-
-.empty-icon {
-	font-size: 76rpx;
-	opacity: 0.9;
-}
-
-.empty-text {
-	font-size: 27rpx;
 	color: var(--text-3);
 }
 

@@ -3,29 +3,16 @@
 	<page-meta :page-style="'--nav-top:' + navTopPx + 'px'"></page-meta>
 	<view class="page">
 		<!-- 顶栏 -->
-		<view class="topbar">
-			<view class="tb-btn" @click="goBack">‹</view>
-			<!-- UI 图顶栏只有返回 + 居中标题：新增入口统一放底部大按钮 -->
-			<text class="tb-title">收货地址</text>
-		</view>
+		<nav-bar :title="'收货地址'" :fallback="'/pages/mine/index'" />
 
 		<view class="body">
 			<!-- 未登录 -->
-			<view v-if="!loggedIn" class="empty app-card">
-				<text class="empty-icon">🔒</text>
-				<text class="empty-text">登录后管理收货地址</text>
-				<view class="empty-btn" @click="goLogin">去登录</view>
-			</view>
+			<empty-state v-if="!loggedIn" icon="🔒" text="登录后管理收货地址" btnText="去登录" @btn="goLogin" />
 
 			<view v-else-if="loading" class="tip">加载中…</view>
 
 			<!-- 空态 -->
-			<view v-else-if="!list.length" class="empty app-card">
-				<text class="empty-icon">📍</text>
-				<text class="empty-text">还没有收货地址</text>
-				<text class="empty-sub">添加后下单时可直接选用</text>
-				<view class="empty-btn" @click="openAdd">新增地址</view>
-			</view>
+			<empty-state v-else-if="!list.length" icon="📍" text="还没有收货地址" sub="添加后下单时可直接选用" btnText="新增地址" @btn="openAdd" />
 
 			<block v-else>
 				<view
@@ -172,6 +159,8 @@
 </template>
 
 <script>
+import NavBar from '@/components/nav-bar.vue'
+import EmptyState from '@/components/empty-state.vue'
 import { getAddressList, createAddress, updateAddress, deleteAddress } from '@/api/request'
 import { pickLocation, splitRegion } from '@/common/location'
 
@@ -189,6 +178,7 @@ const EMPTY_FORM = {
 }
 
 export default {
+	components: { NavBar, EmptyState },
 	/*
 	 * ⚠ 这里原来挂着一个 MapInline（内嵌地图弹窗），但表单改成「点一下调起系统选点」后，
 	 *   弹窗的模板已经删了、组件文件也只在 App 工程 (practice/phone) 里，本工程根本没有 ——
@@ -653,44 +643,6 @@ export default {
 	min-height: 100vh;
 	background: var(--bg-page);
 	padding-bottom: calc(160rpx + env(safe-area-inset-bottom));
-}
-
-/* ===== 顶栏 ===== */
-.topbar {
-	/* 标题绝对居中：返回键在左、右侧可能有微信胶囊，flex 居中会被挤偏 */
-	position: sticky;
-	top: 0;
-	z-index: 20;
-	display: flex;
-	align-items: center;
-	gap: 12rpx;
-	padding: calc(16rpx + var(--nav-top)) 24rpx 16rpx;
-	background: rgba(255, 255, 255, 0.97);
-	backdrop-filter: saturate(180%) blur(12rpx);
-	border-bottom: 1rpx solid var(--border-soft);
-}
-
-.tb-btn {
-	width: 64rpx;
-	height: 64rpx;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	border-radius: 50%;
-	font-size: 44rpx;
-	line-height: 1;
-	color: var(--text-1);
-}
-
-.tb-title {
-	position: absolute;
-	left: 50%;
-	top: 50%;
-	transform: translate(-50%, -50%);
-	font-size: 32rpx;
-	font-weight: 700;
-	color: var(--text-1);
-	white-space: nowrap;
 }
 
 /* ===== 列表 ===== */
@@ -1308,56 +1260,6 @@ export default {
 	color: #ef4444;
 }
 
-/* ===== 空态 ===== */
-.empty {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 16rpx;
-	padding: 120rpx 40rpx;
-}
-
-.empty-icon {
-	font-size: 80rpx;
-	opacity: 0.9;
-}
-
-.empty-text {
-	font-size: 29rpx;
-	font-weight: 700;
-	color: var(--text-1);
-}
-
-.empty-sub {
-	font-size: 24rpx;
-	color: var(--text-3);
-}
-
-.empty-btn {
-	margin-top: 16rpx;
-	padding: 18rpx 72rpx;
-	border-radius: var(--radius-pill);
-	background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
-	color: #fff;
-	font-size: 27rpx;
-	font-weight: 600;
-}
-
-/**
- * 让开微信右上角胶囊按钮。
- *
- * 胶囊是微信画在右上角的**固定尺寸**原生控件：实测宽 87px、右边缘距屏幕 7px，
- * 合计占住右侧 94px。自绘导航栏不把它推开，右侧的动作按钮就会被盖住。
- *
- * ⚠ 这里必须用 px，不能用 rpx：
- *   胶囊不随屏幕宽度缩放，而 rpx 会等比缩放 —— 140rpx 在 375px 屏上只有 70px、
- *   在 430px 屏上 80px，两边都对不上 94px。取 100px = 94px 需求 + 6px 余量。
- *
- * H5 / App 没有胶囊，靠 #ifdef 排除。
- */
-.topbar {
-	padding-right: 100px;
-}
 /* ===== 收货位置按钮（表单里那一行） ===== */
 .loc-pick {
 	display: flex;

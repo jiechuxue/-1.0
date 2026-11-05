@@ -3,28 +3,16 @@
 	<page-meta :page-style="'--nav-top:' + navTopPx + 'px'"></page-meta>
 	<view class="page">
 		<!-- 顶栏：返回 + 标题 -->
-		<view class="topbar">
-			<view class="tb-btn" @click="goBack">‹</view>
-			<text class="tb-title">我的收藏</text>
-			<view class="tb-btn is-ghost"></view>
-		</view>
+		<nav-bar :title="'我的收藏'" />
 
 		<!-- 未登录：引导去登录 -->
-		<view v-if="needLogin" class="empty app-card">
-			<text class="empty-icon">🔐</text>
-			<text class="empty-text">登录后查看我的收藏</text>
-			<view class="empty-btn" @click="goLogin">去登录</view>
-		</view>
+		<empty-state v-if="needLogin" icon="🔐" text="登录后查看我的收藏" btnText="去登录" @btn="goLogin" />
 
 		<block v-else>
 			<view v-if="loading && !list.length" class="tip">加载中…</view>
 
 			<!-- 空态 -->
-			<view v-else-if="!list.length" class="empty app-card">
-				<text class="empty-icon">💛</text>
-				<text class="empty-text">还没有收藏的商品</text>
-				<text class="empty-sub">去逛逛，把心仪的好物收藏起来吧</text>
-			</view>
+			<empty-state v-else-if="!list.length" icon="💛" text="还没有收藏的商品" sub="去逛逛，把心仪的好物收藏起来吧" />
 
 			<!-- 收藏列表：双列卡片网格 -->
 			<view v-else class="grid">
@@ -38,11 +26,13 @@
 </template>
 
 <script>
+import NavBar from '@/components/nav-bar.vue'
 import ProductCard from '@/components/product-card.vue'
+import EmptyState from '@/components/empty-state.vue'
 import { getFavorites, removeFavorite } from '@/api/request'
 
 export default {
-	components: { ProductCard },
+	components: { NavBar, ProductCard, EmptyState },
 	data() {
 		return {
 			list: [],
@@ -108,11 +98,6 @@ export default {
 		goLogin() {
 			uni.navigateTo({ url: '/pages/login/index?redirect=favorite' })
 		},
-		goBack() {
-			const pages = typeof getCurrentPages === 'function' ? getCurrentPages().length : 0
-			if (pages > 1) uni.navigateBack()
-			else uni.reLaunch({ url: '/pages/index/index' })
-		},
 	},
 }
 </script>
@@ -123,85 +108,12 @@ export default {
 	background: var(--bg-page);
 }
 
-/* ===== 顶栏 ===== */
-.topbar {
-	position: sticky;
-	top: 0;
-	z-index: 20;
-	display: flex;
-	align-items: center;
-	gap: 12rpx;
-	padding: calc(16rpx + var(--nav-top)) 24rpx 16rpx;
-	background: rgba(255, 255, 255, 0.97);
-	backdrop-filter: saturate(180%) blur(12rpx);
-	border-bottom: 1rpx solid var(--border-soft);
-}
-
-.tb-btn {
-	width: 64rpx;
-	height: 64rpx;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	border-radius: 50%;
-	font-size: 44rpx;
-	line-height: 1;
-	color: var(--text-1);
-}
-
-.tb-btn.is-ghost {
-	visibility: hidden;
-}
-
-.tb-title {
-	flex: 1;
-	min-width: 0;
-	text-align: center;
-	font-size: 32rpx;
-	font-weight: 700;
-	color: var(--text-1);
-}
-
 /* ===== 内容 ===== */
 .tip {
 	padding: 120rpx 40rpx;
 	text-align: center;
 	font-size: 26rpx;
 	color: var(--text-3);
-}
-
-.empty {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 14rpx;
-	margin: 32rpx 24rpx 0;
-	padding: 100rpx 40rpx;
-}
-
-.empty-icon {
-	font-size: 72rpx;
-}
-
-.empty-text {
-	font-size: 28rpx;
-	font-weight: 600;
-	color: var(--text-1);
-}
-
-.empty-sub {
-	font-size: 23rpx;
-	color: var(--text-3);
-}
-
-.empty-btn {
-	margin-top: 16rpx;
-	padding: 14rpx 44rpx;
-	border-radius: 999rpx;
-	background: var(--brand);
-	color: #fff;
-	font-size: 26rpx;
-	font-weight: 600;
 }
 
 /* ===== 双列收藏网格 ===== */

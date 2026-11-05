@@ -3,32 +3,20 @@
 	<page-meta :page-style="'--nav-top:' + navTopPx + 'px'"></page-meta>
 	<view class="page">
 		<!-- 顶栏 -->
-		<view class="topbar">
-			<view class="tb-btn" @click="goBack">‹</view>
-			<text class="tb-title">购物车{{ totalCount ? ` (${totalCount})` : '' }}</text>
-			<view v-if="list.length" class="tb-action" @click="manage = !manage">
+		<nav-bar :title="'购物车' + (totalCount ? ` (${totalCount})` : '')" :back="false">
+			<view v-if="list.length" slot="right" class="tb-action" @click="manage = !manage">
 				{{ manage ? '完成' : '管理' }}
 			</view>
-			<view v-else class="tb-action is-ghost"></view>
-		</view>
+		</nav-bar>
 
 		<view class="body">
 			<!-- 未登录 -->
-			<view v-if="!loggedIn" class="empty app-card">
-				<text class="empty-icon">🔒</text>
-				<text class="empty-text">登录后查看购物车</text>
-				<view class="empty-btn" @click="goLogin">去登录</view>
-			</view>
+			<empty-state v-if="!loggedIn" icon="🔒" text="登录后查看购物车" btnText="去登录" @btn="goLogin" />
 
 			<view v-else-if="loading" class="tip">加载中…</view>
 
 			<!-- 空车 -->
-			<view v-else-if="!list.length" class="empty app-card">
-				<text class="empty-icon">🛒</text>
-				<text class="empty-text">购物车还是空的</text>
-				<text class="empty-sub">去挑点喜欢的商品吧</text>
-				<view class="empty-btn" @click="goHome">去逛逛</view>
-			</view>
+			<empty-state v-else-if="!list.length" icon="🛒" text="购物车还是空的" sub="去挑点喜欢的商品吧" btnText="去逛逛" @btn="goHome" />
 
 			<block v-else>
 				<!-- 按商家分组：购物车表带 merchantId，同一家店的归到一张卡里 -->
@@ -45,7 +33,7 @@
 						</view>
 
 						<view class="goods-thumb" @click="goProduct(it)">
-							<image v-if="imgOf(it)" class="goods-pic" :src="imgOf(it)" mode="aspectFill" />
+							<image v-if="imgOf(it)" class="goods-pic" :src="imgOf(it)" mode="aspectFill" lazy-load />
 							<text v-else class="goods-ph">🛍️</text>
 						</view>
 
@@ -71,7 +59,7 @@
 					<view class="rec-grid">
 						<view v-for="p in recommend" :key="p.id" class="rec-card" @click="goRec(p)">
 							<view class="rec-thumb">
-								<image v-if="recImg(p)" class="rec-pic" :src="recImg(p)" mode="aspectFill" />
+								<image v-if="recImg(p)" class="rec-pic" :src="recImg(p)" mode="aspectFill" lazy-load />
 								<text v-else class="rec-ph">🛍️</text>
 							</view>
 							<text class="rec-name ellipsis-2">{{ p.name }}</text>
@@ -121,7 +109,9 @@
 </template>
 
 <script>
+import NavBar from '@/components/nav-bar.vue'
 import TabBar from '@/components/tab-bar.vue'
+import EmptyState from '@/components/empty-state.vue'
 import {
 	getCartList,
 	updateCartQuantity,
@@ -142,7 +132,7 @@ const FALLBACK_IMG =
 	)
 
 export default {
-	components: { TabBar },
+	components: { NavBar, TabBar, EmptyState },
 	data() {
 		return {
 			loggedIn: false,
@@ -214,14 +204,6 @@ export default {
 		overStock(it) {
 			const stock = Number(it.stock)
 			return Number.isFinite(stock) && Number(it.quantity) > stock
-		},
-		goBack() {
-			const pages = typeof getCurrentPages === 'function' ? getCurrentPages().length : 0
-			if (pages > 1) {
-				uni.navigateBack()
-				return
-			}
-			uni.reLaunch({ url: '/pages/index/index' })
 		},
 		goLogin() {
 			uni.navigateTo({ url: '/pages/login/index' })
@@ -448,51 +430,14 @@ export default {
 	padding-bottom: calc(220rpx + env(safe-area-inset-bottom));
 }
 
-/* ===== 顶栏 ===== */
-.topbar {
-	position: sticky;
-	top: 0;
-	z-index: 20;
-	display: flex;
-	align-items: center;
-	gap: 12rpx;
-	padding: calc(16rpx + var(--nav-top)) 24rpx 16rpx;
-	background: rgba(255, 255, 255, 0.97);
-	backdrop-filter: saturate(180%) blur(12rpx);
-	border-bottom: 1rpx solid var(--border-soft);
-}
-
-.tb-btn {
-	width: 64rpx;
-	height: 64rpx;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	border-radius: 50%;
-	font-size: 44rpx;
-	line-height: 1;
-	color: var(--text-1);
-}
-
-.tb-title {
-	flex: 1;
-	min-width: 0;
-	text-align: center;
-	font-size: 32rpx;
-	font-weight: 700;
-	color: var(--text-1);
-}
-
+/* ===== 顶栏右侧动作 ===== */
 .tb-action {
 	flex: none;
 	min-width: 64rpx;
 	text-align: right;
 	font-size: 26rpx;
 	color: var(--text-2);
-}
-
-.tb-action.is-ghost {
-	visibility: hidden;
+	margin-right: 100px;
 }
 
 /* ===== 列表 ===== */
@@ -856,58 +801,4 @@ export default {
 	box-shadow: none;
 }
 
-/* ===== 空态 ===== */
-.empty {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 16rpx;
-	padding: 130rpx 40rpx;
-	margin-top: 20rpx;
-}
-
-.empty-icon {
-	font-size: 84rpx;
-	opacity: 0.9;
-}
-
-.empty-text {
-	font-size: 30rpx;
-	font-weight: 700;
-	color: var(--text-1);
-}
-
-.empty-sub {
-	font-size: 25rpx;
-	color: var(--text-3);
-}
-
-.empty-btn {
-	margin-top: 20rpx;
-	padding: 20rpx 76rpx;
-	border-radius: var(--radius-pill);
-	background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
-	color: #fff;
-	font-size: 28rpx;
-	font-weight: 600;
-	box-shadow: 0 10rpx 22rpx rgba(106, 90, 238, 0.24);
-}
-
-/**
- * 让开微信右上角胶囊按钮。
- *
- * 胶囊是微信画在右上角的**固定尺寸**原生控件：实测宽 87px、右边缘距屏幕 7px，
- * 合计占住右侧 94px。自绘导航栏不把它推开，右侧的动作按钮就会被盖住。
- *
- * ⚠ 这里必须用 px，不能用 rpx：
- *   胶囊不随屏幕宽度缩放，而 rpx 会等比缩放 —— 140rpx 在 375px 屏上只有 70px、
- *   在 430px 屏上 80px，两边都对不上 94px。取 100px = 94px 需求 + 6px 余量。
- *
- * H5 / App 没有胶囊，靠 #ifdef 排除。
- */
-/* 只在按钮真正显示时才让位 —— 列表为空时这里是隐藏占位（.is-ghost），
- * 让它也让位会把标题挤得偏离屏幕中心。 */
-.tb-action:not(.is-ghost) {
-	margin-right: 100px;
-}
 </style>

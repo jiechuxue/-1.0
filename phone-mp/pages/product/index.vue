@@ -20,18 +20,10 @@
 			</view>
 
 			<!-- 加载失败 -->
-			<view v-else-if="error" class="empty">
-				<text class="empty-icon">😵</text>
-				<text class="empty-text">{{ error }}</text>
-				<view class="empty-btn" @click="loadDetail">重新加载</view>
-			</view>
+			<empty-state v-else-if="error" icon="😵" :text="error" btnText="重新加载" @btn="loadDetail" />
 
 			<!-- 商品不存在 -->
-			<view v-else-if="!product" class="empty">
-				<text class="empty-icon">🔍</text>
-				<text class="empty-text">商品不存在</text>
-				<view class="empty-btn" @click="goBack">返回</view>
-			</view>
+			<empty-state v-else-if="!product" icon="🔍" text="商品不存在" btnText="返回" @btn="goBack" />
 
 			<template v-else>
 				<!-- 图册 swiper -->
@@ -45,7 +37,7 @@
 					@change="onGalleryChange"
 				>
 					<swiper-item v-for="img in images" :key="img">
-						<image class="gallery-img" :src="img" mode="aspectFill" @click="onTapImage" />
+						<image class="gallery-img" :src="img" mode="aspectFill" lazy-load @click="onTapImage" />
 					</swiper-item>
 					<view class="gallery-count">{{ imageIndex + 1 }}/{{ images.length }}</view>
 				</swiper>
@@ -137,7 +129,7 @@
 								<view class="review-user">
 									<image
 										v-if="avatarUrl(r)"
-										class="review-avatar" :src="avatarUrl(r)" mode="aspectFill"
+										class="review-avatar" :src="avatarUrl(r)" mode="aspectFill" lazy-load
 									/>
 									<text v-else class="review-avatar review-avatar-text">
 										{{ reviewNick(r).charAt(0) }}
@@ -159,6 +151,7 @@
 									class="review-img"
 									:src="img"
 									mode="aspectFill"
+									lazy-load
 									@click="previewImgs(reviewImgs(r), i)"
 								/>
 							</view>
@@ -513,6 +506,7 @@
 </template>
 
 <script>
+import EmptyState from '@/components/empty-state.vue'
 import { getProductDetail, getProductReviews, getHotProducts, createReview, fullImage, getFavoriteStatus, toggleFavorite, addToCart, getAddressList, createAddress, updateAddress, deleteAddress } from '@/api/request'
 import { addFootprint } from '@/common/footprint'
 import { pickLocation, splitRegion } from '@/common/location'
@@ -551,6 +545,7 @@ const FAV_ICON_FILLED =
 	)
 
 export default {
+	components: { EmptyState },
 	// ⚠ 不要再挂 MapInline：地图弹窗的模板已移除（改为调起系统选点），
 	//    本工程也没有该组件文件，声明它会让整页在加载时抛 ReferenceError。
 	data() {
@@ -1673,7 +1668,7 @@ export default {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	padding: calc(var(--nav-top) + 20rpx) 28rpx 0;
+	padding: calc(var(--nav-top) + 6rpx) 28rpx 0;
 	/* 外层不吃事件，只有按钮本身可点，免得挡住图的滑动 */
 	pointer-events: none;
 }
@@ -3359,36 +3354,6 @@ export default {
 }
 
 /* ===== 空 / 骨架 ===== */
-.empty {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 18rpx;
-	padding: 120rpx 40rpx;
-	background: var(--bg-card);
-	border-radius: var(--radius-lg);
-	box-shadow: var(--shadow-card);
-}
-
-.empty-icon {
-	font-size: 72rpx;
-}
-
-.empty-text {
-	font-size: 27rpx;
-	color: var(--text-3);
-}
-
-.empty-btn {
-	margin-top: 10rpx;
-	padding: 14rpx 40rpx;
-	border-radius: 999rpx;
-	background: var(--brand);
-	color: #fff;
-	font-size: 26rpx;
-	font-weight: 600;
-}
-
 .skeleton-box {
 	padding-top: 20rpx;
 }

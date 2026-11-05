@@ -3,11 +3,9 @@
 	<page-meta :page-style="'--nav-top:' + navTopPx + 'px'"></page-meta>
 	<view class="page">
 		<!-- 顶栏 -->
-		<view class="topbar">
-			<view class="tb-btn" @click="goBack">‹</view>
-			<text class="tb-title">我的信息</text>
-			<view class="tb-save" :class="{ 'is-off': !dirty || saving }" @click="save">{{ saving ? '保存中' : '保存' }}</view>
-		</view>
+		<nav-bar :title="'我的信息'" :fallback="'/pages/mine/index'">
+			<view slot="right" class="tb-save" :class="{ 'is-off': !dirty || saving }" @click="save">{{ saving ? '保存中' : '保存' }}</view>
+		</nav-bar>
 
 		<!-- 渐变头图 + 头像 + 更换头像（照 UI 图：昵称不再压在头像下面，改到卡片里当一行） -->
 		<view class="hero">
@@ -155,6 +153,7 @@
 </template>
 
 <script>
+import NavBar from '@/components/nav-bar.vue'
 import { getProfile, updateProfile, fullImage, uploadImage, deleteAccount } from '@/api/request'
 import { PROVINCE_OPTIONS, citiesOf } from '@/common/regions'
 
@@ -162,6 +161,7 @@ import { PROVINCE_OPTIONS, citiesOf } from '@/common/regions'
 const GENDERS = ['男', '女', '保密']
 
 export default {
+	components: { NavBar },
 	data() {
 		return {
 			user: {},
@@ -457,41 +457,7 @@ export default {
 	padding-bottom: calc(60rpx + env(safe-area-inset-bottom));
 }
 
-/* ===== 顶栏 ===== */
-.topbar {
-	position: sticky;
-	top: 0;
-	z-index: 20;
-	display: flex;
-	align-items: center;
-	gap: 12rpx;
-	padding: calc(16rpx + var(--nav-top)) 24rpx 16rpx;
-	background: rgba(255, 255, 255, 0.97);
-	backdrop-filter: saturate(180%) blur(12rpx);
-	border-bottom: 1rpx solid var(--border-soft);
-}
-
-.tb-btn {
-	width: 64rpx;
-	height: 64rpx;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	border-radius: 50%;
-	font-size: 44rpx;
-	line-height: 1;
-	color: var(--text-1);
-}
-
-.tb-title {
-	flex: 1;
-	min-width: 0;
-	text-align: center;
-	font-size: 32rpx;
-	font-weight: 700;
-	color: var(--text-1);
-}
-
+/* ===== 顶栏右侧动作 ===== */
 .tb-save {
 	flex: none;
 	min-width: 88rpx;

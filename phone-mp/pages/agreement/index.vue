@@ -3,12 +3,7 @@
 	<page-meta :page-style="'--nav-top:' + navTopPx + 'px'"></page-meta>
 	<view class="page">
 		<!-- ===== 顶栏 ===== -->
-		<view class="top">
-			<view class="back" @click="goBack"><text class="back-arrow">‹</text></view>
-			<text class="top-title">{{ doc.title }}</text>
-			<!-- 右侧占位：与左侧返回箭头等宽，标题才真正居中 -->
-			<view class="back is-ghost"></view>
-		</view>
+		<nav-bar :title="doc.title" />
 
 		<!-- ===== 协议切换 ===== -->
 		<view class="tabs">
@@ -69,9 +64,11 @@
 </template>
 
 <script>
+import NavBar from '@/components/nav-bar.vue'
 import { AGREEMENTS, VERSION, EFFECTIVE, PLATFORM, K_CONSENT, pickAgreement } from '@/common/agreements'
 
 export default {
+	components: { NavBar },
 	data() {
 		return {
 			// ⚠ 模块级常量必须挂进 data()，否则模板里取不到、渲染成空且不报错
@@ -134,45 +131,6 @@ export default {
 	/* 给底部固定栏让位 */
 	padding-bottom: calc(140rpx + env(safe-area-inset-bottom));
 	box-sizing: border-box;
-}
-
-/* ===== 顶栏 ===== */
-.top {
-	display: flex;
-	align-items: center;
-	gap: 16rpx;
-	padding: calc(16rpx + var(--nav-top)) 28rpx 22rpx;
-	background: var(--bg-card);
-}
-
-.back {
-	flex: none;
-	width: 48rpx;
-	height: 56rpx;
-	display: flex;
-	align-items: center;
-	justify-content: flex-start;
-}
-
-.back.is-ghost {
-	/* 只占位，不可点 */
-	pointer-events: none;
-}
-
-.back-arrow {
-	font-size: 48rpx;
-	font-weight: 300;
-	line-height: 1;
-	color: var(--text-1);
-	transform: translateY(-4rpx);
-}
-
-.top-title {
-	flex: 1;
-	text-align: center;
-	font-size: 33rpx;
-	font-weight: 800;
-	color: var(--text-1);
 }
 
 /* ===== 协议切换 ===== */

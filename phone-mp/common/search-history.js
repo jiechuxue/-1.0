@@ -52,19 +52,6 @@ export const addHistory = (kw) => {
   }
 }
 
-/** 删一条 */
-export const removeHistory = (kw) => {
-  const word = String(kw || '').trim()
-  if (!word) return
-  try {
-    const next = listHistory().filter((it) => it !== word)
-    uni.setStorageSync(KEY, next)
-    return next
-  } catch (e) {
-    return listHistory()
-  }
-}
-
 /** 清空 */
 export const clearHistory = () => {
   try {

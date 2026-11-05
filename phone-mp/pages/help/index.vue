@@ -3,11 +3,7 @@
 	<page-meta :page-style="'--nav-top:' + navTopPx + 'px'"></page-meta>
 	<view class="page">
 		<!-- ===== 顶栏 ===== -->
-		<view class="top">
-			<view class="back" @click="goBack"><text class="back-arrow">‹</text></view>
-			<text class="top-title">帮助中心</text>
-			<text class="top-act" @click="goSupport">在线客服</text>
-		</view>
+		<nav-bar :title="'帮助中心'" :fallback="'/pages/mine/index'" />
 
 		<view class="body">
 			<!-- ===== 搜索 ===== -->
@@ -48,11 +44,7 @@
 					<text class="card-extra">共 {{ list.length }} 条 ›</text>
 				</view>
 
-				<view v-if="!list.length" class="empty">
-					<text class="empty-icon">🔍</text>
-					<text class="empty-text">没找到相关问题，换个说法试试</text>
-					<view class="empty-btn" @click="goSupport">直接问客服</view>
-				</view>
+				<empty-state v-if="!list.length" icon="🔍" text="没找到相关问题，换个说法试试" btnText="直接问客服" @btn="goSupport" />
 
 				<view v-for="(f, i) in list" :key="f.id" class="qa">
 					<view class="qa-q" @click="toggle(f.id)">
@@ -85,12 +77,15 @@
 </template>
 
 <script>
+import NavBar from '@/components/nav-bar.vue'
+import EmptyState from '@/components/empty-state.vue'
 import { FAQS, FAQ_CATS } from '@/common/faq'
 
 /** 订单页是 tabBar 页，跳它必须 reLaunch（项目既有约定） */
 const isTabPage = (url) => url.indexOf('/pages/order/index') === 0
 
 export default {
+	components: { NavBar, EmptyState },
 	data() {
 		return {
 			keyword: '',
@@ -160,47 +155,6 @@ export default {
 	min-height: 100vh;
 	background: var(--bg-page);
 	padding-bottom: calc(60rpx + env(safe-area-inset-bottom));
-}
-
-/* ===== 顶栏 ===== */
-.top {
-	display: flex;
-	align-items: center;
-	gap: 16rpx;
-	padding: calc(16rpx + var(--nav-top)) 28rpx 22rpx;
-	background: var(--bg-card);
-}
-
-.back {
-	flex: none;
-	width: 48rpx;
-	height: 56rpx;
-	display: flex;
-	align-items: center;
-	justify-content: flex-start;
-}
-
-.back-arrow {
-	font-size: 48rpx;
-	font-weight: 300;
-	line-height: 1;
-	color: var(--text-1);
-	transform: translateY(-4rpx);
-}
-
-.top-title {
-	flex: 1;
-	text-align: center;
-	font-size: 33rpx;
-	font-weight: 800;
-	color: var(--text-1);
-}
-
-.top-act {
-	flex: none;
-	font-size: 26rpx;
-	font-weight: 600;
-	color: var(--brand-1);
 }
 
 /* ===== 搜索 ===== */
@@ -389,34 +343,6 @@ export default {
 	color: var(--brand-1);
 }
 
-/* ===== 空态 ===== */
-.empty {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 14rpx;
-	padding: 60rpx 20rpx;
-}
-
-.empty-icon {
-	font-size: 60rpx;
-}
-
-.empty-text {
-	font-size: 25rpx;
-	color: var(--text-3);
-}
-
-.empty-btn {
-	margin-top: 6rpx;
-	padding: 14rpx 40rpx;
-	border-radius: var(--radius-pill);
-	background: var(--brand-grad);
-	color: #fff;
-	font-size: 25rpx;
-	font-weight: 600;
-}
-
 /* ===== 咨询客服卡 ===== */
 .ask-card {
 	display: flex;
@@ -485,21 +411,5 @@ export default {
 	text-align: center;
 	font-size: 21rpx;
 	color: var(--text-3);
-}
-
-/**
- * 让开微信右上角胶囊按钮。
- *
- * 胶囊是微信画在右上角的**固定尺寸**原生控件：实测宽 87px、右边缘距屏幕 7px，
- * 合计占住右侧 94px。自绘导航栏不把它推开，右侧的动作按钮就会被盖住。
- *
- * ⚠ 这里必须用 px，不能用 rpx：
- *   胶囊不随屏幕宽度缩放，而 rpx 会等比缩放 —— 140rpx 在 375px 屏上只有 70px、
- *   在 430px 屏上 80px，两边都对不上 94px。取 100px = 94px 需求 + 6px 余量。
- *
- * H5 / App 没有胶囊，靠 #ifdef 排除。
- */
-.top-act {
-	margin-right: 100px;
 }
 </style>

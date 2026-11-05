@@ -2,14 +2,10 @@
 	<!-- 顶部安全区：写入运行时状态栏高度（uni 的 --status-bar-height 恒为 25px，iOS 刘海机不够） -->
 	<page-meta :page-style="'--nav-top:' + navTopPx + 'px'"></page-meta>
 	<view class="page">
-		<!-- ===== 头部：品牌紫渐变 + 返回 + 标题 + 搜索 ===== -->
+		<!-- ===== 头部：品牌紫渐变 + 标题 + 搜索 ===== -->
 		<view class="hero">
 			<view class="hero-top">
-				<view class="back" @click="goBack">
-					<text class="back-arrow">‹</text>
-				</view>
 				<text class="hero-title">消息中心</text>
-				<view class="back is-ghost"></view>
 			</view>
 
 			<view class="search">
@@ -294,14 +290,6 @@ export default {
 		goHome() {
 			uni.reLaunch({ url: '/pages/index/index' })
 		},
-		goBack() {
-			const pages = typeof getCurrentPages === 'function' ? getCurrentPages().length : 0
-			if (pages > 1) {
-				uni.navigateBack()
-				return
-			}
-			uni.reLaunch({ url: '/pages/index/index' })
-		},
 	},
 	onShow() {
 		this.load()
@@ -319,7 +307,7 @@ export default {
 /* ===== 头部 ===== */
 .hero {
 	background: var(--brand-grad);
-	padding: calc(var(--nav-top) + 20rpx) 32rpx 72rpx;
+	padding: calc(var(--nav-top) + 8rpx) 32rpx 72rpx;
 	border-bottom-left-radius: 40rpx;
 	border-bottom-right-radius: 40rpx;
 }
@@ -327,31 +315,11 @@ export default {
 .hero-top {
 	display: flex;
 	align-items: center;
-	gap: 16rpx;
+	/* 保持 64rpx 行高：标题中线 = var(--nav-top) + 8rpx + 32rpx = 胶囊中线 */
+	min-height: 64rpx;
 }
 
-.back {
-	width: 64rpx;
-	height: 64rpx;
-	flex: none;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	border-radius: 50%;
-	background: rgba(255, 255, 255, 0.18);
-}
-
-.back-arrow {
-	font-size: 42rpx;
-	line-height: 1;
-	color: #fff;
-	transform: translateY(-4rpx);
-}
-
-.back.is-ghost {
-	background: transparent;
-}
-
+/* 标题居中：行内只有标题，flex:1 + text-align:center 即页面居中 */
 .hero-title {
 	flex: 1;
 	text-align: center;

@@ -3,28 +3,16 @@
 	<page-meta :page-style="'--nav-top:' + navTopPx + 'px'"></page-meta>
 	<view class="page">
 		<!-- 顶栏：返回 + 标题 -->
-		<view class="topbar">
-			<view class="tb-btn" @click="goBack">‹</view>
-			<text class="tb-title">关注的店铺</text>
-			<view class="tb-btn is-ghost"></view>
-		</view>
+		<nav-bar :title="'关注的店铺'" :fallback="'/pages/mine/index'" />
 
 		<!-- 未登录：引导去登录 -->
-		<view v-if="needLogin" class="empty app-card">
-			<text class="empty-icon">🔐</text>
-			<text class="empty-text">登录后查看关注的店铺</text>
-			<view class="empty-btn" @click="goLogin">去登录</view>
-		</view>
+		<empty-state v-if="needLogin" icon="🔐" text="登录后查看关注的店铺" btnText="去登录" @btn="goLogin" />
 
 		<block v-else>
 			<view v-if="loading && !list.length" class="tip">加载中…</view>
 
 			<!-- 空态 -->
-			<view v-else-if="!list.length" class="empty app-card">
-				<text class="empty-icon">🏬</text>
-				<text class="empty-text">还没有关注的店铺</text>
-				<text class="empty-sub">进店铺主页点「+ 关注」，上新就会出现在这里</text>
-			</view>
+			<empty-state v-else-if="!list.length" icon="🏬" text="还没有关注的店铺" sub="进店铺主页点「+ 关注」，上新就会出现在这里" />
 
 			<!-- 关注列表 -->
 			<view v-else class="list">
@@ -57,9 +45,12 @@
 </template>
 
 <script>
+import NavBar from '@/components/nav-bar.vue'
+import EmptyState from '@/components/empty-state.vue'
 import { getFollowedShops, unfollowShop, fullImage } from '@/api/request'
 
 export default {
+	components: { NavBar, EmptyState },
 	data() {
 		return {
 			list: [],
@@ -148,85 +139,12 @@ export default {
 	padding-bottom: calc(40rpx + env(safe-area-inset-bottom));
 }
 
-/* ===== 顶栏 ===== */
-.topbar {
-	position: sticky;
-	top: 0;
-	z-index: 20;
-	display: flex;
-	align-items: center;
-	gap: 12rpx;
-	padding: calc(16rpx + var(--nav-top)) 24rpx 16rpx;
-	background: rgba(255, 255, 255, 0.97);
-	backdrop-filter: saturate(180%) blur(12rpx);
-	border-bottom: 1rpx solid var(--border-soft);
-}
-
-.tb-btn {
-	width: 64rpx;
-	height: 64rpx;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	border-radius: 50%;
-	font-size: 44rpx;
-	line-height: 1;
-	color: var(--text-1);
-}
-
-.tb-btn.is-ghost {
-	visibility: hidden;
-}
-
-.tb-title {
-	flex: 1;
-	min-width: 0;
-	text-align: center;
-	font-size: 32rpx;
-	font-weight: 700;
-	color: var(--text-1);
-}
-
 /* ===== 空态 / 加载 ===== */
 .tip {
 	padding: 120rpx 40rpx;
 	text-align: center;
 	font-size: 26rpx;
 	color: var(--text-3);
-}
-
-.empty {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 14rpx;
-	margin: 32rpx 24rpx 0;
-	padding: 100rpx 40rpx;
-}
-
-.empty-icon {
-	font-size: 72rpx;
-}
-
-.empty-text {
-	font-size: 28rpx;
-	font-weight: 600;
-	color: var(--text-1);
-}
-
-.empty-sub {
-	font-size: 23rpx;
-	color: var(--text-3);
-}
-
-.empty-btn {
-	margin-top: 16rpx;
-	padding: 14rpx 44rpx;
-	border-radius: 999rpx;
-	background: var(--brand);
-	color: #fff;
-	font-size: 26rpx;
-	font-weight: 600;
 }
 
 /* ===== 列表 ===== */

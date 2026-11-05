@@ -9,22 +9,18 @@
 		</view>
 		<view class="name ellipsis-2">{{ item.name || '未命名商品' }}</view>
 		<view class="price tnum">
-			<text class="symbol">￥</text>{{ priceText }}
+			<view class="price-l">
+				<text class="symbol">￥</text>{{ priceText }}
+			</view>
+			<!-- 已售：可不传（默认 null 就隐藏）；传了就右对齐显示，≥1万折成「x.x万」 -->
+			<text v-if="sold != null" class="sold tnum">已售 {{ soldText }}</text>
 		</view>
 	</view>
 </template>
 
 <script>
 import { fullImage } from '@/api/request'
-
-// 商品无图时的占位：纯灰底，别让卡片塌成一块空白。
-// ⚠ 不用在线占位图服务 —— 无网 / 微信校验域名时它本身就加载不出来，
-//   那就等于「为了兜底引入了一个新的失败点」。纯色块永远是安全的。
-const FALLBACK_IMG =
-	'data:image/svg+xml;utf8,' +
-	encodeURIComponent(
-		'<svg xmlns="http://www.w3.org/2000/svg" width="300" height="225"><rect width="100%" height="100%" fill="#eef2f7"/></svg>'
-	)
+import { FALLBACK_IMG } from '@/common/fallback-image'
 
 export default {
 	name: 'ProductCard',
@@ -32,16 +28,26 @@ export default {
 		item: { type: Object, required: true },
 		// 是否命中热销榜（由页面传入，卡片自己不判断，保持它是个纯展示组件）
 		hot: { type: Boolean, default: false },
+		// 已售数：没成交记录时传 null/空串 → 位侧不出现「已售」，不编 0
+		sold: { type: [Number, String], default: null },
 	},
 	emits: ['select'],
 	computed: {
 		image() {
 			// 商品没图时兜底：别让卡片塌成一块空白（网页端同样留了 icon.jpg 兜底）
-			return fullImage(this.item.image) || FALLBACK_IMG
+			// search-list 那类列表商品图藏在 images[0]，这里一并兜住
+			const imgs = Array.isArray(this.item.images) ? this.item.images : []
+			return fullImage(imgs[0] || this.item.image) || FALLBACK_IMG
 		},
 		priceText() {
 			const value = Number(this.item.price)
 			return Number.isFinite(value) ? value.toFixed(2) : '--'
+		},
+		/* 已售文案：≥1万折成 x.x万，和搜索列表原来的展示一致 */
+		soldText() {
+			const n = Number(this.sold)
+			if (!Number.isFinite(n)) return ''
+			return n >= 10000 ? (n / 10000).toFixed(1) + '万' : String(n)
 		},
 		/* 列表已过滤掉缺货商品，这里只作为兜底：
 		   卡片以后若被复用到别处（相关推荐 / 收藏），直接就是对的。
@@ -126,6 +132,10 @@ export default {
 }
 
 .price {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12rpx;
 	padding: 4rpx 22rpx 22rpx;
 	margin-top: auto;
 	font-size: 34rpx;
@@ -133,9 +143,21 @@ export default {
 	color: #e43630;
 }
 
+.price-l {
+	flex: none;
+	min-width: 0;
+}
+
 .symbol {
 	font-size: 24rpx;
 	font-weight: 600;
 	margin-right: 2rpx;
+}
+
+.sold {
+	flex: none;
+	font-size: 20rpx;
+	font-weight: 400;
+	color: var(--text-3);
 }
 </style>

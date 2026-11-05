@@ -392,7 +392,7 @@ export default {
 /* ===== 头部 ===== */
 .hero {
 	background: var(--brand-grad);
-	padding: calc(var(--nav-top) + 18rpx) 32rpx 56rpx;
+	padding: calc(var(--nav-top) + 10rpx) 32rpx 56rpx;
 	border-bottom-left-radius: 36rpx;
 	border-bottom-right-radius: 36rpx;
 }

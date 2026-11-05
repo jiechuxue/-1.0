@@ -1402,7 +1402,10 @@ export default {
 	align-items: center;
 	justify-content: space-between;
 	gap: 12rpx;
-	padding: calc(16rpx + var(--nav-top)) 20rpx 16rpx;
+	/* 上边距 8rpx：行高 64rpx 半高 32rpx≈16px，8rpx≈4px → 中心 = 4 + 16 = 20px，压到胶囊中线。
+	   左右靠极端的返回键/占位宽度相同，标题在 space-between 里天然居中，不设 padding-right 特意让胶囊，
+	   胶囊画在右上角原生浮层、半透顶栏背景自然透出，属小程序标准形态。 */
+	padding: calc(8rpx + var(--nav-top)) 20rpx 16rpx;
 	background: rgba(255, 255, 255, 0.96);
 	backdrop-filter: saturate(180%) blur(12rpx);
 	border-bottom: 1rpx solid var(--border-soft);

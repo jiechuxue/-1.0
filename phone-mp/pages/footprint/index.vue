@@ -3,21 +3,13 @@
 	<page-meta :page-style="'--nav-top:' + navTopPx + 'px'"></page-meta>
 	<view class="page">
 		<!-- 顶栏 -->
-		<view class="topbar">
-			<view class="tb-btn" @click="goBack">‹</view>
-			<text class="tb-title">浏览足迹{{ total ? ` (${total})` : '' }}</text>
-			<view v-if="total" class="tb-action" @click="manage = !manage">{{ manage ? '完成' : '管理' }}</view>
-			<view v-else class="tb-action is-ghost"></view>
-		</view>
+		<nav-bar :title="'浏览足迹' + (total ? ` (${total})` : '')" :fallback="'/pages/mine/index'">
+			<view v-if="total" slot="right" class="tb-action" @click="manage = !manage">{{ manage ? '完成' : '管理' }}</view>
+		</nav-bar>
 
 		<view class="body">
 			<!-- 空态 -->
-			<view v-if="!total" class="empty app-card">
-				<text class="empty-icon">👣</text>
-				<text class="empty-text">还没有浏览记录</text>
-				<text class="empty-sub">逛过的商品会出现在这里，方便回看</text>
-				<view class="empty-btn" @click="goHome">去逛逛</view>
-			</view>
+			<empty-state v-if="!total" icon="👣" text="还没有浏览记录" sub="逛过的商品会出现在这里，方便回看" btnText="去逛逛" @btn="goHome" />
 
 			<block v-else>
 				<view v-for="g in groups" :key="g.label" class="group">
@@ -29,7 +21,7 @@
 					<view class="list">
 						<view v-for="it in g.items" :key="it.productId" class="item">
 							<view class="thumb" @click="goProduct(it)">
-								<image v-if="imgOf(it)" class="thumb-pic" :src="imgOf(it)" mode="aspectFill" />
+								<image v-if="imgOf(it)" class="thumb-pic" :src="imgOf(it)" mode="aspectFill" lazy-load />
 								<text v-else class="thumb-ph">🛍️</text>
 							</view>
 
@@ -63,6 +55,8 @@
 </template>
 
 <script>
+import NavBar from '@/components/nav-bar.vue'
+import EmptyState from '@/components/empty-state.vue'
 import { fullImage } from '@/api/request'
 import { listFootprints, removeFootprint, clearFootprints, groupFootprints } from '@/common/footprint'
 
@@ -73,6 +67,7 @@ const FALLBACK_IMG =
 	)
 
 export default {
+	components: { NavBar, EmptyState },
 	data() {
 		return {
 			manage: false,
@@ -159,51 +154,14 @@ export default {
 	padding-bottom: calc(60rpx + env(safe-area-inset-bottom));
 }
 
-/* ===== 顶栏 ===== */
-.topbar {
-	position: sticky;
-	top: 0;
-	z-index: 20;
-	display: flex;
-	align-items: center;
-	gap: 12rpx;
-	padding: calc(16rpx + var(--nav-top)) 24rpx 16rpx;
-	background: rgba(255, 255, 255, 0.97);
-	backdrop-filter: saturate(180%) blur(12rpx);
-	border-bottom: 1rpx solid var(--border-soft);
-}
-
-.tb-btn {
-	width: 64rpx;
-	height: 64rpx;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	border-radius: 50%;
-	font-size: 44rpx;
-	line-height: 1;
-	color: var(--text-1);
-}
-
-.tb-title {
-	flex: 1;
-	min-width: 0;
-	text-align: center;
-	font-size: 32rpx;
-	font-weight: 700;
-	color: var(--text-1);
-}
-
+/* ===== 顶栏右侧动作 ===== */
 .tb-action {
 	flex: none;
 	min-width: 72rpx;
 	text-align: right;
 	font-size: 26rpx;
 	color: var(--text-2);
-}
-
-.tb-action.is-ghost {
-	visibility: hidden;
+	margin-right: 100px;
 }
 
 /* ===== 内容 ===== */
@@ -360,43 +318,6 @@ export default {
 	box-shadow: var(--shadow-card);
 }
 
-/* ===== 空态 ===== */
-.empty {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 16rpx;
-	padding: 130rpx 40rpx;
-	margin-top: 24rpx;
-}
-
-.empty-icon {
-	font-size: 84rpx;
-	opacity: 0.9;
-}
-
-.empty-text {
-	font-size: 30rpx;
-	font-weight: 700;
-	color: var(--text-1);
-}
-
-.empty-sub {
-	font-size: 24rpx;
-	color: var(--text-3);
-}
-
-.empty-btn {
-	margin-top: 20rpx;
-	padding: 20rpx 76rpx;
-	border-radius: var(--radius-pill);
-	background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
-	color: #fff;
-	font-size: 28rpx;
-	font-weight: 600;
-	box-shadow: 0 10rpx 22rpx rgba(106, 90, 238, 0.24);
-}
-
 /**
  * 让开微信右上角胶囊按钮。
  *
@@ -409,9 +330,4 @@ export default {
  *
  * H5 / App 没有胶囊，靠 #ifdef 排除。
  */
-/* 只在按钮真正显示时才让位 —— 列表为空时这里是隐藏占位（.is-ghost），
- * 让它也让位会把标题挤得偏离屏幕中心。 */
-.tb-action:not(.is-ghost) {
-	margin-right: 100px;
-}
 </style>

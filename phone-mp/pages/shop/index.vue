@@ -41,7 +41,6 @@
 					</view>
 					<view class="pf-follow" :class="{ 'is-on': followed }" @click="onToggleFollow">
 						<text class="pf-follow-txt">{{ followed ? '已关注' : '+ 关注' }}</text>
-						<text v-if="followers > 0" class="pf-follow-num tnum">{{ followers }}</text>
 					</view>
 				</view>
 
@@ -67,17 +66,16 @@
 			</view>
 
 			<!-- ===== 地址卡 ===== -->
-			<!-- 整块只在这两个条件同时成立时渲染：地址有值、且有真实经纬度。
-			     没设过位置（或只填了文字没留坐标）的商家直接不显示这张卡——
-			     没有坐标时打开地图只会定位到城市中心，等于骗人，不如不显示。 -->
-			<view v-if="shopAddress && hasPoint" class="card addr" @click="goMap">
+			<!-- 有地址就展示（不要求必须有坐标：只填了文字没留坐标的商家，用户同样需要看到地址）；
+			     有真实坐标才给「导航」；没坐标时点卡片只提示文字地址，不跳空地图。 -->
+			<view v-if="shopAddress" class="card addr" @click="goMap">
 				<view class="addr-icon-wrap"><text class="addr-icon">📍</text></view>
 				<view class="addr-main">
 					<text class="addr-text ellipsis-2">{{ shopAddress }}</text>
 					<text v-if="addrSub" class="addr-sub ellipsis">{{ addrSub }}</text>
 				</view>
-				<view class="addr-go">
-					<text class="addr-go-txt">查看地址</text>
+				<view v-if="hasPoint" class="addr-go" @click.stop="goMap">
+					<text class="addr-go-txt">导航</text>
 					<text class="addr-go-arrow">›</text>
 				</view>
 			</view>
@@ -160,10 +158,7 @@
 					</view>
 				</view>
 			</view>
-			<view v-else class="state">
-				<text class="state-icon">🛍</text>
-				<text class="state-txt">该分类下暂无在售商品</text>
-			</view>
+			<empty-state v-else icon="🛍" text="该分类下暂无在售商品" />
 		</block>
 	</view>
 </template>
@@ -183,6 +178,7 @@ import {
 	fullImage,
 } from '@/api/request'
 import { visibleProducts } from '@/common/product'
+import EmptyState from '@/components/empty-state.vue'
 
 /** 兜底图：纯色 data URI，图片挂了就显示这个 */
 const FALLBACK_IMG =
@@ -192,6 +188,7 @@ const FALLBACK_IMG =
 	)
 
 export default {
+	components: { EmptyState },
 	data() {
 		return {
 			/** 券区最多平铺几张，超出收敛到「全部 N 张」入口（N 仍是真实总数） */
@@ -207,7 +204,6 @@ export default {
 			coupons: [],
 			myCouponIds: [],
 			followed: false,
-			followers: 0,
 			following: false,
 			/** 我到门店的距离（米），拿不到定位就是 null */
 			distance: null,
@@ -266,15 +262,11 @@ export default {
 			if (m < 1000) return `距离 ${Math.round(m)}m`
 			return `距离 ${(m / 1000).toFixed(1)}km`
 		},
-		/**
-		 * 地址卡副标题：店名（门店类型 · 距离）
-		 * 距离是**按真实坐标现算的** —— 拿不到定位就整段不显示，
-		 * 绝不写个「3.2km」糊弄过去。
-		 */
+		/** 地址卡副标题：门店类型 + 距离（店名在头部已展示，这里不再重复） */
 		addrSub() {
 			const parts = [this.storeType]
 			if (this.distanceText) parts.push(this.distanceText)
-			return parts.length ? `${this.shopName}（${parts.join(' · ')}）` : this.shopName
+			return parts.filter(Boolean).join(' · ')
 		},
 		/**
 		 * 营业状态文案：按商家配的 openTime/closeTime **实时判断**，不是写死的「营业中」。
@@ -382,11 +374,10 @@ export default {
 					const list = Array.isArray(mine) ? mine : mine && Array.isArray(mine.list) ? mine.list : []
 					this.myCouponIds = list.map((c) => (c.couponId != null ? c.couponId : c.id))
 
-					// 关注状态同样要登录才能查；查不到就保持「未关注」的样子，不假装有关注数
+					// 关注状态同样要登录才能查；查不到就保持「未关注」的样子
 					const st = await getShopFollowStatus(id).catch(() => null)
 					if (st) {
 						this.followed = !!st.followed
-						this.followers = Number(st.followers) || 0
 					}
 				}
 			} catch (e) {
@@ -468,7 +459,6 @@ export default {
 				const res = this.followed ? await unfollowShop(mid) : await followShop(mid)
 				const d = res || {}
 				this.followed = !!d.followed
-				this.followers = Number(d.followers) || 0
 				uni.showToast({ title: this.followed ? '关注成功' : '已取消关注', icon: 'none' })
 			} catch (e) {
 				/* request() 已统一弹错 */
@@ -557,7 +547,7 @@ export default {
 /* ===== 渐变头部 ===== */
 .hero {
 	position: relative;
-	padding: calc(20rpx + var(--nav-top)) 28rpx 80rpx;
+	padding: calc(10rpx + var(--nav-top)) 28rpx 80rpx;
 	background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
 	overflow: hidden;
 }
@@ -792,16 +782,6 @@ export default {
 
 .pf-follow.is-on .pf-follow-txt {
 	color: var(--text-2);
-}
-
-.pf-follow-num {
-	margin-top: 2rpx;
-	font-size: 20rpx;
-	color: rgba(255, 255, 255, 0.86);
-}
-
-.pf-follow.is-on .pf-follow-num {
-	color: var(--text-3);
 }
 
 /* ===== 地址卡 ===== */

@@ -3,11 +3,9 @@
 	<page-meta :page-style="'--nav-top:' + navTopPx + 'px'"></page-meta>
 	<view class="page">
 		<!-- 顶栏 -->
-		<view class="topbar">
-			<view class="tb-btn" @click="goBack">‹</view>
-			<text class="tb-title">{{ mode === 'form' ? '意见反馈' : '我的反馈' }}</text>
-			<view class="tb-action" @click="toggleMode">{{ mode === 'form' ? '我的反馈' : '返回提交' }}</view>
-		</view>
+		<nav-bar :title="mode === 'form' ? '意见反馈' : '我的反馈'" :fallback="'/pages/mine/index'">
+			<view slot="right" class="tb-action" @click="toggleMode">{{ mode === 'form' ? '我的反馈' : '返回提交' }}</view>
+		</nav-bar>
 
 		<!-- ===================== 提交表单 ===================== -->
 		<block v-if="mode === 'form'">
@@ -161,6 +159,7 @@
 </template>
 
 <script>
+import NavBar from '@/components/nav-bar.vue'
 import { createFeedback, getMyFeedbacks, getProfile, uploadImage, fullImage } from '@/api/request'
 
 /** 四个类型与后端 FEEDBACK_TYPES 白名单一一对应 */
@@ -174,6 +173,7 @@ const TYPES = [
 const MAX_IMAGES = 5
 
 export default {
+	components: { NavBar },
 	data() {
 		return {
 			TYPES,
@@ -328,41 +328,7 @@ export default {
 	padding-bottom: calc(40rpx + env(safe-area-inset-bottom));
 }
 
-/* ===== 顶栏 ===== */
-.topbar {
-	position: sticky;
-	top: 0;
-	z-index: 20;
-	display: flex;
-	align-items: center;
-	gap: 12rpx;
-	padding: calc(16rpx + var(--nav-top)) 24rpx 16rpx;
-	background: rgba(255, 255, 255, 0.97);
-	backdrop-filter: saturate(180%) blur(12rpx);
-	border-bottom: 1rpx solid var(--border-soft);
-}
-
-.tb-btn {
-	width: 64rpx;
-	height: 64rpx;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	border-radius: 50%;
-	font-size: 44rpx;
-	line-height: 1;
-	color: var(--text-1);
-}
-
-.tb-title {
-	flex: 1;
-	min-width: 0;
-	text-align: center;
-	font-size: 32rpx;
-	font-weight: 700;
-	color: var(--text-1);
-}
-
+/* ===== 顶栏右侧动作 ===== */
 .tb-action {
 	flex: none;
 	min-width: 120rpx;

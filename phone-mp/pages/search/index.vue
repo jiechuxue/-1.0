@@ -6,8 +6,10 @@
 		     搜索框不再挤在标题栏里：这里只放返回 + 页面标题，
 		     输入框下移一行，热搜/类目等内容整体跟着下移 -->
 		<view class="nav">
-			<view class="nav-back" @click="goBack"><text class="nav-back-ico">‹</text></view>
-			<text class="nav-title">搜索</text>
+			<view class="nav-inner">
+				<view class="nav-back" @click="goBack"><text class="nav-back-ico">‹</text></view>
+				<text class="nav-title">搜索</text>
+			</view>
 		</view>
 
 		<!-- ===== 搜索输入（空态页） ===== -->
@@ -203,14 +205,19 @@ export default {
 
 /* ===== 顶部搜索 ===== */
 /* ===== 标题栏 ===== */
+/* 外层只负责安全区 + 底色，纵向尺寸不参与标题定位 */
 .nav {
-	/* 标题用绝对定位居中：flex 布局里会被左右元素/Dock 胶囊让位挤偏 */
+	padding: calc(8rpx + var(--nav-top)) 28rpx 10rpx;
+	background: var(--bg-card);
+}
+
+/* 标题定位基准：64rpx 单行，和返回键同高 */
+.nav-inner {
 	position: relative;
 	display: flex;
 	align-items: center;
 	gap: 10rpx;
-	padding: calc(10rpx + var(--nav-top)) 28rpx 10rpx;
-	background: var(--bg-card);
+	min-height: 64rpx;
 }
 
 .nav-back {
@@ -229,8 +236,8 @@ export default {
 	margin-top: -4rpx;
 }
 
+/* top:50% 相对 .nav-inner（64rpx）= 32rpx，+ padding-top 8rpx → 中线 = var(--nav-top) + 40rpx */
 .nav-title {
-	/* 相对整条标题栏居中，不受左侧返回键 / 右侧微信胶囊让位影响 */
 	position: absolute;
 	left: 50%;
 	top: 50%;
@@ -475,19 +482,4 @@ export default {
 	color: var(--text-3);
 }
 
-/**
- * 让开微信右上角胶囊按钮。
- *
- * 胶囊是微信画在右上角的**固定尺寸**原生控件：实测宽 87px、右边缘距屏幕 7px，
- * 合计占住右侧 94px。自绘导航栏不把它推开，右侧的动作按钮就会被盖住。
- *
- * ⚠ 这里必须用 px，不能用 rpx：
- *   胶囊不随屏幕宽度缩放，而 rpx 会等比缩放 —— 140rpx 在 375px 屏上只有 70px、
- *   在 430px 屏上 80px，两边都对不上 94px。取 100px = 94px 需求 + 6px 余量。
- *
- * H5 / App 没有胶囊，靠 #ifdef 排除。
- */
-.nav {
-	padding-right: 100px;
-}
 </style>

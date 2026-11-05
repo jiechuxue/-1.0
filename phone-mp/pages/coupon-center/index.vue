@@ -3,11 +3,7 @@
 	<page-meta :page-style="'--nav-top:' + navTopPx + 'px'"></page-meta>
 	<view class="page">
 		<!-- 顶栏 -->
-		<view class="topbar">
-			<view class="tb-btn" @click="goBack">‹</view>
-			<text class="tb-title">领券中心</text>
-			<view class="tb-action" @click="goCoupon">我的券</view>
-		</view>
+		<nav-bar :title="'领券中心'" :fallback="'/pages/mine/index'" />
 
 		<view class="body">
 			<view v-if="loading" class="tip">加载中…</view>
@@ -55,9 +51,11 @@
 </template>
 
 <script>
+import NavBar from '@/components/nav-bar.vue'
 import { getAvailableCoupons, claimCoupon } from '@/api/request'
 
 export default {
+	components: { NavBar },
 	data() {
 		return {
 			list: [],
@@ -103,9 +101,6 @@ export default {
 			}
 			uni.reLaunch({ url: '/pages/mine/index' })
 		},
-		goCoupon() {
-			uni.navigateTo({ url: '/pages/coupon/index' })
-		},
 		async claim(c) {
 			if (this.claiming) return
 			if (c.soldOut) return uni.showToast({ title: '该券已被领完', icon: 'none' })
@@ -137,48 +132,7 @@ export default {
 	padding-bottom: calc(60rpx + env(safe-area-inset-bottom));
 }
 
-.topbar {
-	position: sticky;
-	top: 0;
-	z-index: 20;
-	display: flex;
-	align-items: center;
-	gap: 12rpx;
-	padding: calc(16rpx + var(--nav-top)) 24rpx 16rpx;
-	background: rgba(255, 255, 255, 0.97);
-	backdrop-filter: saturate(180%) blur(12rpx);
-	border-bottom: 1rpx solid var(--border-soft);
-}
-
-.tb-btn {
-	width: 64rpx;
-	height: 64rpx;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	border-radius: 50%;
-	font-size: 44rpx;
-	line-height: 1;
-	color: var(--text-1);
-}
-
-.tb-title {
-	flex: 1;
-	min-width: 0;
-	text-align: center;
-	font-size: 32rpx;
-	font-weight: 700;
-	color: var(--text-1);
-}
-
-.tb-action {
-	flex: none;
-	min-width: 96rpx;
-	text-align: right;
-	font-size: 25rpx;
-	color: var(--brand-1);
-}
-
+/* ===== 内容 ===== */
 .body {
 	padding: 26rpx 24rpx 0;
 	display: flex;
@@ -335,21 +289,5 @@ export default {
 .empty-sub {
 	font-size: 23rpx;
 	color: var(--text-3);
-}
-
-/**
- * 让开微信右上角胶囊按钮。
- *
- * 胶囊是微信画在右上角的**固定尺寸**原生控件：实测宽 87px、右边缘距屏幕 7px，
- * 合计占住右侧 94px。自绘导航栏不把它推开，「我的券」按钮就会被盖住。
- *
- * ⚠ 这里必须用 px，不能用 rpx：
- *   胶囊不随屏幕宽度缩放，而 rpx 会等比缩放 —— 140rpx 在 375px 屏上只有 70px、
- *   在 430px 屏上 80px，两边都对不上 94px。取 100px = 94px 需求 + 6px 余量。
- *
- * H5 / App 没有胶囊，靠 #ifdef 排除。
- */
-.tb-action {
-	margin-right: 100px;
 }
 </style>

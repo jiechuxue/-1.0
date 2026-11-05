@@ -3,19 +3,11 @@
 	<page-meta :page-style="'--nav-top:' + navTopPx + 'px'"></page-meta>
 	<view class="page">
 		<!-- 顶栏 -->
-		<view class="topbar">
-			<view class="tb-btn" @click="goBack">‹</view>
-			<text class="tb-title">申请售后</text>
-			<view class="tb-btn is-ghost"></view>
-		</view>
+		<nav-bar :title="'申请售后'" :fallback="'/pages/order/index'" />
 
 		<view v-if="loading" class="tip">加载中…</view>
 
-		<view v-else-if="!order" class="empty app-card">
-			<text class="empty-icon">🗂️</text>
-			<text class="empty-text">订单不存在或不可申请售后</text>
-			<view class="empty-btn" @click="goBack">返回</view>
-		</view>
+		<empty-state v-else-if="!order" icon="🗂️" text="订单不存在或不可申请售后" btnText="返回" @btn="goBack" />
 
 		<block v-else>
 			<view class="body">
@@ -23,7 +15,7 @@
 				<view class="app-card goods-card">
 					<view class="goods-row">
 						<view class="goods-thumb">
-							<image v-if="productImage" class="goods-pic" :src="productImage" mode="aspectFill" />
+							<image v-if="productImage" class="goods-pic" :src="productImage" mode="aspectFill" lazy-load />
 							<text v-else class="goods-ph">🛍️</text>
 						</view>
 						<view class="goods-meta">
@@ -128,6 +120,8 @@
 </template>
 
 <script>
+import NavBar from '@/components/nav-bar.vue'
+import EmptyState from '@/components/empty-state.vue'
 import { getOrderDetail, getProductDetail, applyAfterSale, fullImage, uploadImage } from '@/api/request'
 
 /** 售后类型：与后端 AFTER_SALE_TYPES 白名单一致，乱传会被 400 挡下 */
@@ -143,6 +137,7 @@ const REASONS = ['七天无理由退货', '质量问题', '描述不符', '少�
 const MAX_IMAGES = 3
 
 export default {
+	components: { NavBar, EmptyState },
 	data() {
 		return {
 			id: '',
@@ -275,45 +270,6 @@ export default {
 	min-height: 100vh;
 	background: var(--bg-page);
 	padding-bottom: calc(180rpx + env(safe-area-inset-bottom));
-}
-
-/* ===== 顶栏 ===== */
-.topbar {
-	position: sticky;
-	top: 0;
-	z-index: 20;
-	display: flex;
-	align-items: center;
-	gap: 12rpx;
-	padding: calc(16rpx + var(--nav-top)) 24rpx 16rpx;
-	background: rgba(255, 255, 255, 0.97);
-	backdrop-filter: saturate(180%) blur(12rpx);
-	border-bottom: 1rpx solid var(--border-soft);
-}
-
-.tb-btn {
-	width: 64rpx;
-	height: 64rpx;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	border-radius: 50%;
-	font-size: 44rpx;
-	line-height: 1;
-	color: var(--text-1);
-}
-
-.tb-btn.is-ghost {
-	visibility: hidden;
-}
-
-.tb-title {
-	flex: 1;
-	min-width: 0;
-	text-align: center;
-	font-size: 32rpx;
-	font-weight: 700;
-	color: var(--text-1);
 }
 
 /* ===== 内容 ===== */
@@ -655,33 +611,4 @@ export default {
 	color: var(--text-3);
 }
 
-/* ===== 空态 ===== */
-.empty {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 16rpx;
-	padding: 120rpx 40rpx;
-	margin: 20rpx 24rpx 0;
-}
-
-.empty-icon {
-	font-size: 80rpx;
-	opacity: 0.9;
-}
-
-.empty-text {
-	font-size: 28rpx;
-	color: var(--text-3);
-}
-
-.empty-btn {
-	margin-top: 16rpx;
-	padding: 18rpx 72rpx;
-	border-radius: var(--radius-pill);
-	background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
-	color: #fff;
-	font-size: 27rpx;
-	font-weight: 600;
-}
 </style>

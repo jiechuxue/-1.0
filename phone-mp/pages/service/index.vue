@@ -703,9 +703,9 @@ export default {
 	justify-content: space-between;
 	gap: 12rpx;
 	/* 固定高度：两侧按钮 60rpx，标题区也锚定这个高度，三者在同一条中线上，不随副标题数量/字数浮动 */
-	min-height: calc(92rpx + var(--nav-top));
+	min-height: calc(86rpx + var(--nav-top));
 	box-sizing: border-box;
-	padding: calc(16rpx + var(--nav-top)) 20rpx 16rpx;
+	padding: calc(10rpx + var(--nav-top)) 20rpx 16rpx;
 	background: rgba(255, 255, 255, 0.96);
 	backdrop-filter: saturate(180%) blur(12rpx);
 	border-bottom: 1rpx solid var(--border-soft);
@@ -755,7 +755,7 @@ export default {
 
 .chat-menu {
 	position: absolute;
-	/* 顶栏 92rpx + 安全区，再下移一点让箭头有位置 */
+	/* 顶栏 86rpx + 安全区，再下移一点让箭头有位置 */
 	top: calc(100rpx + var(--nav-top));
 	/* 靠右：⋯ 按钮在顶栏右侧，浮层跟着它走，箭头才指得准 */
 	right: 16rpx;

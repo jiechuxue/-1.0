@@ -24,20 +24,13 @@
 					</view>
 
 					<view v-else class="list">
-						<view
+						<product-card
 							v-for="item in products"
 							:key="item.id"
-							class="row"
-							@click="goDetail(item)"
-						>
-							<image class="row-img" :src="imageOf(item)" mode="aspectFill" lazy-load />
-							<view class="row-body">
-								<text class="row-name ellipsis-2">{{ item.name || '未命名商品' }}</text>
-								<view class="row-price tnum">
-									<text class="symbol">￥</text>{{ priceOf(item) }}
-								</view>
-							</view>
-						</view>
+							class="grid-card"
+							:item="item"
+							@select="goDetail"
+						/>
 					</view>
 				</template>
 			</scroll-view>
@@ -48,9 +41,11 @@
 <script>
 import { CATEGORIES, findCategory } from '@/common/categories'
 import { visibleProducts, listByCategory } from '@/common/product'
-import { getProductList, fullImage } from '@/api/request'
+import { getProductList } from '@/api/request'
+import ProductCard from '@/components/product-card.vue'
 
 export default {
+	components: { ProductCard },
 	data() {
 		return {
 			categories: CATEGORIES,
@@ -88,20 +83,6 @@ export default {
 		},
 		pick(name) {
 			this.currentName = name
-		},
-		imageOf(item) {
-			// 无图时用纯色 data URI 兜底，不引在线占位图服务（无网 / 域名校验时那种图本身就加载不出来）
-			return (
-				fullImage(item.image) ||
-				'data:image/svg+xml;utf8,' +
-					encodeURIComponent(
-						'<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="100%" height="100%" fill="#eef2f7"/></svg>'
-					)
-			)
-		},
-		priceOf(item) {
-			const value = Number(item.price)
-			return Number.isFinite(value) ? value.toFixed(2) : '--'
 		},
 		goDetail(item) {
 			uni.navigateTo({ url: `/pages/product/index?id=${item.id}` })
@@ -221,51 +202,9 @@ export default {
 	gap: 20rpx;
 }
 
-.row {
+/* 两列网格：宽度沿用原来 .row 的比例，gap 由 .list 承担 */
+.grid-card {
 	width: calc(50% - 10rpx);
 	box-sizing: border-box;
-	display: flex;
-	flex-direction: column;
-	overflow: hidden;
-	background: var(--bg-card);
-	border-radius: var(--radius-lg);
-	box-shadow: var(--shadow-card);
-}
-
-.row-img {
-	width: 100%;
-	height: 320rpx;
-	flex: none;
-	border-radius: 0;
-	background: #eef2f7;
-}
-
-.row-body {
-	flex: 1;
-	min-width: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 12rpx;
-	padding: 18rpx 20rpx 22rpx;
-}
-
-.row-name {
-	font-size: 26rpx;
-	color: var(--text-1);
-	line-height: 1.4;
-	/* 名称最多两行，超出省略；卡片高度一致由 flex 撑开 */
-	min-height: 73rpx;
-}
-
-.row-price {
-	font-size: 32rpx;
-	font-weight: 700;
-	color: var(--price);
-}
-
-.symbol {
-	font-size: 23rpx;
-	font-weight: 600;
-	margin-right: 2rpx;
 }
 </style>

@@ -3,11 +3,7 @@
 	<page-meta :page-style="'--nav-top:' + navTopPx + 'px'"></page-meta>
 	<view class="page">
 		<!-- 顶栏 -->
-		<view class="topbar">
-			<view class="tb-btn" @click="goBack">‹</view>
-			<text class="tb-title">我的优惠券</text>
-			<view class="tb-action" @click="goCenter">领券中心</view>
-		</view>
+		<nav-bar :title="'我的优惠券'" :fallback="'/pages/mine/index'" />
 
 		<!-- 页签 -->
 		<view class="tabs">
@@ -73,12 +69,9 @@
 				</view>
 
 				<!-- 空态 -->
-				<view v-if="!current.length" class="empty app-card">
-					<text class="empty-icon">🎫</text>
-					<text class="empty-text">{{ emptyText }}</text>
-					<text class="empty-sub">{{ emptySub }}</text>
+				<empty-state v-if="!current.length" icon="🎫" :text="emptyText" :sub="emptySub">
 					<view v-if="tab === 'usable'" class="empty-btn" @click="goCenter">去领券中心看看</view>
-				</view>
+				</empty-state>
 
 				<text class="foot">— 优惠券使用记录可在「已使用 / 已过期」中查看 —</text>
 			</block>
@@ -87,6 +80,8 @@
 </template>
 
 <script>
+import NavBar from '@/components/nav-bar.vue'
+import EmptyState from '@/components/empty-state.vue'
 import { getMyCoupons, redeemCoupon } from '@/api/request'
 
 const TABS = [
@@ -96,6 +91,7 @@ const TABS = [
 ]
 
 export default {
+	components: { NavBar, EmptyState },
 	data() {
 		return {
 			TABS,
@@ -214,48 +210,6 @@ export default {
 	min-height: 100vh;
 	background: var(--bg-page);
 	padding-bottom: calc(60rpx + env(safe-area-inset-bottom));
-}
-
-/* ===== 顶栏 ===== */
-.topbar {
-	position: sticky;
-	top: 0;
-	z-index: 20;
-	display: flex;
-	align-items: center;
-	gap: 12rpx;
-	padding: calc(16rpx + var(--nav-top)) 24rpx 16rpx;
-	background: rgba(255, 255, 255, 0.97);
-	backdrop-filter: saturate(180%) blur(12rpx);
-}
-
-.tb-btn {
-	width: 64rpx;
-	height: 64rpx;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	border-radius: 50%;
-	font-size: 44rpx;
-	line-height: 1;
-	color: var(--text-1);
-}
-
-.tb-title {
-	flex: 1;
-	min-width: 0;
-	text-align: center;
-	font-size: 32rpx;
-	font-weight: 700;
-	color: var(--text-1);
-}
-
-.tb-action {
-	flex: none;
-	min-width: 108rpx;
-	text-align: right;
-	font-size: 25rpx;
-	color: var(--brand-1);
 }
 
 /* ===== 页签 ===== */
@@ -470,32 +424,7 @@ export default {
 	color: var(--text-3);
 }
 
-/* ===== 空态 ===== */
-.empty {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 14rpx;
-	padding: 110rpx 40rpx;
-}
-
-.empty-icon {
-	font-size: 80rpx;
-	opacity: 0.9;
-}
-
-.empty-text {
-	font-size: 29rpx;
-	font-weight: 700;
-	color: var(--text-1);
-}
-
-.empty-sub {
-	font-size: 23rpx;
-	color: var(--text-3);
-	text-align: center;
-}
-
+/* ===== 空态：可领「去领券中心」按钮走默认插槽，样式保留于此 ===== */
 .empty-btn {
 	margin-top: 20rpx;
 	padding: 18rpx 64rpx;
@@ -504,21 +433,5 @@ export default {
 	color: #fff;
 	font-size: 27rpx;
 	font-weight: 600;
-}
-
-/**
- * 让开微信右上角胶囊按钮。
- *
- * 胶囊是微信画在右上角的**固定尺寸**原生控件：实测宽 87px、右边缘距屏幕 7px，
- * 合计占住右侧 94px。自绘导航栏不把它推开，右侧的动作按钮就会被盖住。
- *
- * ⚠ 这里必须用 px，不能用 rpx：
- *   胶囊不随屏幕宽度缩放，而 rpx 会等比缩放 —— 140rpx 在 375px 屏上只有 70px、
- *   在 430px 屏上 80px，两边都对不上 94px。取 100px = 94px 需求 + 6px 余量。
- *
- * H5 / App 没有胶囊，靠 #ifdef 排除。
- */
-.tb-action {
-	margin-right: 100px;
 }
 </style>

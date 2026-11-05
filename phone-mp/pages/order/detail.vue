@@ -33,19 +33,11 @@
 
 		<view class="body">
 			<!-- 未登录 -->
-			<view v-if="!loggedIn" class="empty app-card">
-				<text class="empty-icon">🔒</text>
-				<text class="empty-text">登录后查看订单详情</text>
-				<view class="empty-btn" @click="goLogin">去登录</view>
-			</view>
+			<empty-state v-if="!loggedIn" icon="🔒" text="登录后查看订单详情" btnText="去登录" @btn="goLogin" />
 
 			<!-- 加载 / 空态 -->
 			<view v-else-if="loading" class="tip">加载中…</view>
-			<view v-else-if="!order" class="empty app-card">
-				<text class="empty-icon">🗂️</text>
-				<text class="empty-text">订单不存在或已删除</text>
-				<view class="empty-btn" @click="goBack">返回</view>
-			</view>
+			<empty-state v-else-if="!order" icon="🗂️" text="订单不存在或已删除" btnText="返回" @btn="goBack" />
 
 			<block v-else>
 				<!-- 配送方式：商家填过物流就显示真实单号，没填就明说没填（不编轨迹） -->
@@ -197,6 +189,7 @@
 <script>
 import { getOrderDetail, getShopInfo, getProductDetail, fullImage, updateOrder, updateOrderStatus, deleteOrder, applyAfterSale } from '@/api/request'
 import CashierSheet from '@/components/cashier-sheet.vue'
+import EmptyState from '@/components/empty-state.vue'
 
 const STATUS_BG = {
 	待付款: 'linear-gradient(135deg, #f59e0b, #f97316)',
@@ -230,7 +223,7 @@ const AFTER_SALE_OPTIONS = [
 ]
 
 export default {
-	components: { CashierSheet },
+	components: { CashierSheet, EmptyState },
 	/**
 	 * 路由上的 ?id= 会被 uni 透传成页面组件的属性，而本组件根节点是片段（多根），
 	 * Vue 无法自动继承 → 控制台刷 "Extraneous non-props attributes (id)" 警告。
@@ -641,7 +634,7 @@ export default {
 
 /* ===== 头图 ===== */
 .hero {
-	padding: calc(var(--nav-top) + 16rpx) 32rpx 118rpx;
+	padding: calc(var(--nav-top) + 8rpx) 32rpx 118rpx;
 	border-radius: 0 0 36rpx 36rpx;
 }
 
@@ -1165,33 +1158,4 @@ export default {
 	box-shadow: 0 8rpx 20rpx rgba(106, 90, 238, 0.28);
 }
 
-/* ===== 空态 ===== */
-.empty {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 18rpx;
-	padding: 120rpx 40rpx;
-}
-
-.empty-icon {
-	font-size: 76rpx;
-	opacity: 0.9;
-}
-
-.empty-text {
-	font-size: 27rpx;
-	color: var(--text-3);
-}
-
-.empty-btn {
-	margin-top: 16rpx;
-	padding: 18rpx 72rpx;
-	border-radius: var(--radius-pill);
-	background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
-	color: #fff;
-	font-size: 27rpx;
-	font-weight: 600;
-	box-shadow: 0 10rpx 22rpx rgba(106, 90, 238, 0.24);
-}
 </style>

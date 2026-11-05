@@ -74,15 +74,13 @@
 				</view>
 			</view>
 
-			<view v-else class="empty">
-				<text class="empty-icon">🛍</text>
-				<text class="empty-txt">{{ loading ? '正在挑选好物…' : '这个分类暂时没有在售商品' }}</text>
-			</view>
+			<empty-state v-else icon="🛍" :text="loading ? '正在挑选好物…' : '这个分类暂时没有在售商品'" />
 		</view>
 	</view>
 </template>
 
 <script>
+import EmptyState from '@/components/empty-state.vue'
 import { getProductList, getSoldMap, fullImage } from '@/api/request'
 import { visibleProducts, listByCategory } from '@/common/product'
 
@@ -107,6 +105,7 @@ const SORTS = [
 const LOW_STOCK = 50
 
 export default {
+	components: { EmptyState },
 	data() {
 		return {
 			loading: true,
@@ -216,7 +215,7 @@ export default {
 /* ===== 渐变头 ===== */
 .hero {
 	position: relative;
-	padding: calc(20rpx + var(--nav-top)) 28rpx 60rpx;
+	padding: calc(8rpx + var(--nav-top)) 28rpx 60rpx;
 	background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
 	overflow: hidden;
 }
@@ -469,24 +468,6 @@ export default {
 
 .card-stock.is-low {
 	color: #f0932b;
-}
-
-/* 空态 */
-.empty {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 16rpx;
-	padding: 120rpx 0;
-}
-
-.empty-icon {
-	font-size: 64rpx;
-}
-
-.empty-txt {
-	font-size: 26rpx;
-	color: var(--text-3);
 }
 
 /**
