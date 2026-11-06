@@ -1,8 +1,8 @@
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { User, Lock, Shop, Warning } from '@element-plus/icons-vue'
+import { User, Lock, Shop, Warning, Key } from '@element-plus/icons-vue'
 import authApi from '@/api/auth'
 import unbanApi from '@/api/unbanApplication'
 import { applyAccountScope } from '@/config/permissions'
@@ -15,7 +15,9 @@ const loading = ref(false)
 
 const loginForm = reactive({
   username: '',
-  password: ''
+  password: '',
+  // 首次登录识别后才展开的商家注册码（不弹窗，直接在密码框下方填写）
+  registerCode: ''
 })
 
 const rules = {
@@ -23,8 +25,19 @@ const rules = {
   password: [
     { required: true, message: '请输入密码', trigger: 'blur' },
     { min: 6, message: '密码至少6位', trigger: 'blur' }
+  ],
+  registerCode: [
+    { required: true, message: '请输入商家注册码', trigger: 'blur' }
   ]
 }
+
+/* ================= 入驻申请首次登录：注册码输入框 =================
+   申请人用原用户账号登录商家端时，若存在「已通过、码未核销」的入驻申请，
+   登录接口会回 firstLogin（不带 token）。此时不弹窗，只在密码框下方展开
+   「商家注册码」输入框；填码后再点一次登录，校验通过即新建商家账号并直接登录。
+   原用户账号保持不变，仍可登录用户端。 */
+const needCode = ref(false)
+const codeInputRef = ref(null)
 
 /* ================= 账号被封禁：提交解禁申请 =================
    商家被封禁后登不进商家端（登录接口回业务码 2002「账号已被封禁」），
@@ -82,11 +95,47 @@ const handleLogin = async () => {
     if (!valid) return
     loading.value = true
     try {
+      // 首次登录识别后，密码框下方已展开注册码输入框：
+      // 这次直接走开通接口，校验注册码 → 服务端新建商家账号并返回登录态。
+      if (needCode.value) {
+        const res = await authApi.merchantSetup({
+          applicantUsername: loginForm.username,
+          applicantPassword: loginForm.password,
+          registerCode: loginForm.registerCode.trim()
+        })
+        saveAuth({
+          accessToken: res.accessToken,
+          userId: res.user.id,
+          merchantId: res.user.merchantId ?? res.user.id,
+          username: res.user.username
+        })
+        applyAccountScope(res.user)
+        ElMessage.success(
+          `商家账号已开通，商家端登录名：${res.user.username}（密码沿用原账号密码）`
+        )
+        const redirect = route.query.redirect
+        router.push(redirect || '/merchant/dashboard')
+        return
+      }
+
       const res = await authApi.login({
         username: loginForm.username,
         password: loginForm.password,
         clientType: 'merchant'
       })
+
+      // 入驻申请已通过、商家账号还没开：登录接口回「首次登录」而不是 token。
+      // 不弹窗，只在密码框下方展开注册码输入框；原用户账号保持不变，两账号自动绑定。
+      if (res?.firstLogin) {
+        needCode.value = true
+        loginForm.registerCode = ''
+        ElMessage.info(
+          `检测到「${res.application?.shopName || '你的店铺'}」入驻申请已通过，请输入商家注册码后继续登录`
+        )
+        nextTick(() => codeInputRef.value?.focus())
+        return
+      }
+
       // 响应拦截器已解包，res 即 data 字段
       // 统一走 storage 层（带 macher. 前缀），避免与同源买家端的 token 互相覆盖
       saveAuth({
@@ -122,27 +171,6 @@ const handleLogin = async () => {
   })
 }
 
-/* ================= 从用户端「入驻申请通过」的链接过来 =================
-   用户端给的链接指向的是商家端**注册页**（带 ?code=专属注册码&phone=申请手机号）。
-   万一有人把地址改成登录页、或链接被中间跳转落到这里，就自动转到注册页并透传参数，
-   别让人自己再找一遍入口。 */
-const hasApplyCode = computed(() => Boolean(String(route.query.code || '').trim()))
-
-// 「立即注册」也跟着透传申请参数，两个入口行为一致
-const registerLink = computed(() => {
-  const query = {}
-  const code = String(route.query.code || '').trim()
-  const phone = String(route.query.phone || '').trim()
-  if (code) query.code = code
-  if (phone) query.phone = phone
-  return { path: '/register', query }
-})
-
-onMounted(() => {
-  if (hasApplyCode.value) {
-    router.replace(registerLink.value)
-  }
-})
 </script>
 
 <template>
@@ -191,6 +219,21 @@ onMounted(() => {
             clearable
           />
         </el-form-item>
+        <!-- 首次登录识别后展开：不弹窗，直接在密码框下方填商家注册码 -->
+        <template v-if="needCode">
+          <el-form-item prop="registerCode">
+            <el-input
+              ref="codeInputRef"
+              v-model="loginForm.registerCode"
+              placeholder="请输入商家注册码（审核通过时发放）"
+              :prefix-icon="Key"
+              clearable
+            />
+          </el-form-item>
+          <p class="code-hint">
+            入驻申请已通过：校验注册码后将自动开通商家账号，原用户账号仍可登录用户端。
+          </p>
+        </template>
         <el-form-item>
           <el-button
             type="primary"
@@ -198,14 +241,14 @@ onMounted(() => {
             :loading="loading"
             @click="handleLogin"
           >
-            登 录
+            {{ needCode ? '校验并登录' : '登 录' }}
           </el-button>
         </el-form-item>
       </el-form>
 
       <div class="login-footer">
         <span>还没有商家账号？</span>
-        <router-link :to="registerLink" class="register-link">立即注册</router-link>
+        <router-link to="/register" class="register-link">立即注册</router-link>
       </div>
     </div>
     </div>
@@ -557,6 +600,18 @@ onMounted(() => {
   color: #7a4a47;
   line-height: 1.6;
   word-break: break-word;
+}
+
+/* ---------- 首次登录：密码框下方的注册码提示 ---------- */
+.code-hint {
+  margin: -6px 0 14px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--c-brand-50);
+  border: 1px solid var(--c-brand-200);
+  color: var(--t-2);
+  font-size: calc(12px * var(--fs-scale));
+  line-height: 1.6;
 }
 
 @media (max-width: 520px) {

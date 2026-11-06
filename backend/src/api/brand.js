@@ -8,6 +8,10 @@ export const listAllBrands = (status) => {
 }
 
 // 管理端：审核品牌（approved=通过 / rejected=驳回）
-export const reviewBrand = (id, status) => {
-  return request.patch(`/brands/${id}/status`, { status })
+// remark 仅驳回时用：品牌来自入驻申请时，理由会同步写进入驻申请的审核意见
+export const reviewBrand = (id, status, remark) => {
+  return request.patch(`/brands/${id}/status`, {
+    status,
+    ...(remark ? { remark } : {})
+  })
 }

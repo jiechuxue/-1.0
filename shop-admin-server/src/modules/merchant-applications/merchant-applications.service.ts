@@ -13,6 +13,7 @@ import { User } from '../users/entities/user.entity';
 import { CreateMerchantApplicationDto } from './dto/create-merchant-application.dto';
 import { QueryMerchantApplicationDto } from './dto/query-merchant-application.dto';
 import { ReviewMerchantApplicationDto } from './dto/review-merchant-application.dto';
+import { BrandsService } from '../brands/brands.service';
 import { randomMerchantCode } from '../../common/utils/merchant-code.util';
 import { ResponseWrapper } from '../../common/responses';
 
@@ -29,6 +30,7 @@ export class MerchantApplicationsService {
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
     private readonly configService: ConfigService,
+    private readonly brandsService: BrandsService,
   ) {}
 
   /* ================= 提交申请（用户端） ================= */
@@ -65,8 +67,20 @@ export class MerchantApplicationsService {
     });
     if (approvedUnused) {
       throw new BadRequestException(
-        '你已通过审核，请直接使用申请记录里的商家注册码完成注册',
+        '你已通过审核，请用提交申请时的账号登录商家端，按提示校验注册码并开通商家',
       );
+    }
+
+    // 品牌认证申请是选填项：填了品牌名就必须传材料；传了材料也必须填名字
+    const brandName = dto.brandName?.trim() || null;
+    const brandAuthFile = dto.brandAuthFile?.trim() || null;
+    if (brandName && !brandAuthFile) {
+      throw new BadRequestException(
+        '填写品牌认证申请后，必须上传品牌认证材料（图片或文档）',
+      );
+    }
+    if (!brandName && brandAuthFile) {
+      throw new BadRequestException('上传品牌认证材料时，请填写品牌名称');
     }
 
     const entity = this.applicationRepository.create({
@@ -78,12 +92,20 @@ export class MerchantApplicationsService {
       creditCode: dto.creditCode ?? null,
       shopAddress: dto.shopAddress ?? null,
       businessLicense: dto.businessLicense ?? null,
+      idCardImage: dto.idCardImage ?? null,
+      faceImage: dto.faceImage ?? null,
       // 联系人只作为「有事找谁」的联系人，不再与实名混用；老数据的 realName 保持 null
       contactName: dto.contactName?.trim() || '',
       realName: null,
       phone: dto.phone,
       category: dto.category,
       intro: dto.intro || null,
+      brandName,
+      brandAuthFile,
+      brandAuthFileType: brandAuthFile
+        ? dto.brandAuthFileType || 'document'
+        : null,
+      brandId: null,
       status: PENDING,
       grantedCode: null,
       codeUsedAt: null,
@@ -94,6 +116,28 @@ export class MerchantApplicationsService {
     });
 
     const saved = await this.applicationRepository.save(entity);
+
+    // 品牌认证：同时在「品牌管理」建一条待审核记录，申请详情页记 brandId 以便追溯
+    if (brandName && brandAuthFile) {
+      try {
+        const brand = await this.brandsService.createFromApplication(
+          {
+            name: brandName,
+            file: brandAuthFile,
+            fileType: saved.brandAuthFileType || 'document',
+          },
+          applicant.id,
+          saved.id,
+        );
+        saved.brandId = brand.id;
+        await this.applicationRepository.save(saved);
+      } catch (e) {
+        // 品牌同名冲突等失败：撤销刚建的申请，别留下「有申请、没品牌」的半截数据
+        await this.applicationRepository.remove(saved);
+        throw e;
+      }
+    }
+
     return ResponseWrapper.success(
       saved,
       '申请已提交，请等待管理员审核',
@@ -136,8 +180,19 @@ export class MerchantApplicationsService {
 
   async findOne(id: number, currentUserId: number) {
     await this.assertAdmin(currentUserId);
+    const record = await this.findRecord(id);
+    // 品牌认证是随申请一起提交的：把品牌记录的最新状态一并带出去，
+    // 详情页据此显示「待审核 / 已通过 / 已驳回」并给出跳转品牌管理的入口
+    const brand = record.brandId
+      ? await this.brandsService.findByApplicationId(record.id)
+      : null;
     return ResponseWrapper.success(
-      await this.findRecord(id),
+      {
+        ...record,
+        brandId: record.brandId ?? brand?.id ?? null,
+        brandName: record.brandName ?? brand?.name ?? null,
+        brandStatus: brand?.status ?? null,
+      },
       '获取入驻申请详情成功',
     );
   }
@@ -178,6 +233,15 @@ export class MerchantApplicationsService {
 
     const saved = await this.applicationRepository.save(record);
 
+    // 品牌认证随入驻申请一起审：详情页点通过 → 品牌管理里的记录自动通过（驳回同理）
+    if (saved.brandId) {
+      await this.brandsService.syncApplicationStatus(
+        saved.brandId,
+        saved.id,
+        dto.action === 'reject' ? 'rejected' : 'approved',
+      );
+    }
+
     return ResponseWrapper.success(
       saved,
       dto.action === 'reject'
@@ -199,6 +263,21 @@ export class MerchantApplicationsService {
     if (!code) return null;
     return this.applicationRepository.findOne({
       where: { grantedCode: code, status: APPROVED, codeUsedAt: IsNull() },
+    });
+  }
+
+  /**
+   * 按申请人账号找一条「已通过且码还没用掉」的申请。
+   *
+   * 商家端登录时用它判断「是不是第一次登录」：普通用户账号能查到这样一条申请，
+   * 就说明入驻申请已通过、商家账号还没开，前端据此引导开通流程。
+   */
+  async findApprovedUnusedByUserId(
+    userId: number,
+  ): Promise<MerchantApplication | null> {
+    return this.applicationRepository.findOne({
+      where: { userId, status: APPROVED, codeUsedAt: IsNull() },
+      order: { createdAt: 'DESC' },
     });
   }
 

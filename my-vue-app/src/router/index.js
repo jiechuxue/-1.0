@@ -80,6 +80,14 @@ const routes = [
         meta: { title: '售后管理', permission: 'aftersales' }
       },
       {
+        // 售后详情：从列表点击行 / 「详情」按钮进入的独立页面
+        // （原来是列表里的居中弹窗，字段挤成一列，订单与物流信息放不下）
+        path: 'aftersales/:id',
+        name: 'AfterSaleDetail',
+        component: () => import('@/views/aftersales/detail.vue'),
+        meta: { title: '售后详情', permission: 'aftersales' }
+      },
+      {
         // 评价管理：买家对本店商品的评价与评分分布。
         // 后端按 products.merchantId 过滤归属，店员登录时同样按所属店铺解析。
         path: 'reviews',

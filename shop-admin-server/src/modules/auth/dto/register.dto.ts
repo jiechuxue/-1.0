@@ -15,7 +15,8 @@ import { ClientType } from './client-type.enum';
  *
  * 角色由服务端根据 clientType 强制设定，客户端不可直接指定 role：
  *  - clientType='admin'    → 注册为后台管理员账号（role=admin，仅管理后台端可注册/登录）
- *  - clientType='merchant' → 注册为商家账号（role=merchant，仅商家端可注册/登录）
+ *  - clientType='merchant' → 注册为**店员账号**（必须填所属店铺的商家码）；店主账号不在本接口产生，
+ *                            入驻申请通过后在商家端登录页凭注册码激活（见 /auth/merchant-setup）
  *  - clientType='user'     → 注册为普通用户账号（role=user，仅用户端可注册/登录）
  */
 export class RegisterDto {
@@ -42,17 +43,7 @@ export class RegisterDto {
 
   @ApiPropertyOptional({
     description:
-      '商家注册码。仅 clientType=merchant（商家端注册）时必填，其他端无需提供。两种来源都认：① 全局注册码；② 入驻申请审核通过后发放的专属码 —— 用专属码注册时手机号**必须与申请时填写的一致**，注册出的账号即该申请的店主',
-    example: 'MERA2026',
-  })
-  @IsOptional()
-  @IsString()
-  @MaxLength(64)
-  registerCode?: string;
-
-  @ApiPropertyOptional({
-    description:
-      '商家码（**选填**）。仅 clientType=merchant 时有效：填入某商家的商家码，注册出的账号就归属该商家、成为**员工账号**（merchantId 指向所属店主）；不填则为独立商家（自己开店，即店主）。注意：用「入驻申请专属注册码」开店时**不能**填这一栏。与必填的 registerCode 是两个不同的码',
+      '商家码（clientType=merchant 时**必填**）。商家端注册页只创建店员账号：填入所属店铺的商家码后，注册出的账号即该店铺的员工（merchantId 指向店主）。店主账号由「入驻申请通过 + 商家端登录页激活」产生，不在注册页创建',
     example: '8F3K2M9Q',
   })
   @IsOptional()

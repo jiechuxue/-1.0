@@ -30,6 +30,26 @@ export class Brand {
   authImage: string | null;
 
   /**
+   * 品牌认证材料（图片或文档都行，存上传接口返回的完整 URL）。
+   * 来源：商家入驻申请里勾选了「品牌认证申请」并上传的授权书 / 商标证书等。
+   * 与上面的 authImage 并存：老数据用 authImage（只支持图片），新流程写 authFile。
+   */
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  authFile: string | null;
+
+  /** 材料类型：image=图片（可直接预览）/ document=文档（下载后查看） */
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  authFileType: string | null;
+
+  /**
+   * 来源入驻申请 id（merchant_applications.id）。
+   * 非空 = 这条品牌记录是随入驻申请一起提交的，入驻申请审核通过 / 驳回时品牌同步变状态；
+   * null = 商家在品牌选择页自主提交（沿用原来的单独审核流程）。
+   */
+  @Column({ type: 'int', nullable: true })
+  applicationId: number | null;
+
+  /**
    * 审核状态：pending=待审核（商家新增）、approved=通过（可被选择）、rejected=驳回。
    */
   @Column({ length: 20, default: 'pending', comment: 'pending/approved/rejected' })

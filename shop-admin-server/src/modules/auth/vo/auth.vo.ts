@@ -230,6 +230,44 @@ export class AuthUserVo {
 }
 
 /**
+ * 首次登录提示里的入驻申请摘要
+ */
+export class MerchantFirstLoginApplicationVo {
+  @ApiProperty({ description: '申请单号', example: 'MA20261106000123' })
+  applicationNo: string;
+
+  @ApiProperty({ description: '店铺名称', example: '山野小卖部' })
+  shopName: string;
+
+  @ApiProperty({
+    description: '申请时填写的手机号（脱敏），仅用于展示确认',
+    example: '138****0000',
+  })
+  phoneMasked: string;
+}
+
+/**
+ * 商家端「首次登录」响应。
+ *
+ * 入驻申请已通过、商家账号还没开时，申请人用**原用户账号**登录商家端会拿到这个结构
+ * （不带 token）。前端据此弹出「开通商家」表单：校验注册码 → 现场设置新商家账号。
+ * 开通完成后原用户账号保持不变，两账号双向绑定。
+ */
+export class MerchantFirstLoginVo {
+  @ApiProperty({ description: '是否为首次登录（需要先开通商家账号）', example: true })
+  firstLogin: boolean;
+
+  @ApiProperty({ description: '申请人账号用户名', example: 'user01' })
+  applicantUsername: string;
+
+  @ApiProperty({
+    description: '已通过审核、等待开通的入驻申请',
+    type: () => MerchantFirstLoginApplicationVo,
+  })
+  application: MerchantFirstLoginApplicationVo;
+}
+
+/**
  * 登录成功响应
  */
 export class LoginResponseVo {

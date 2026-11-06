@@ -50,6 +50,10 @@
 					<text class="kv-k">主营类目</text>
 					<text class="kv-v">{{ submitted.category }}</text>
 				</view>
+				<view v-if="submitted.brandName" class="kv">
+					<text class="kv-k">品牌认证</text>
+					<text class="kv-v">{{ submitted.brandName }}</text>
+				</view>
 				<view class="kv">
 					<text class="kv-k">提交时间</text>
 					<text class="kv-v tnum">{{ timeText(submitted.createdAt) }}</text>
@@ -69,9 +73,9 @@
 				</view>
 			</view>
 
-			<!-- 审核通过：展示商家注册码 + 商家端注册链接（与网页端「通用设置」一致） -->
+			<!-- 审核通过：展示商家注册码 + 商家端登录入口（与网页端「通用设置」一致） -->
 			<view v-if="submitted.status === 'approved'" class="card">
-				<text class="card-title">开店注册</text>
+				<text class="card-title">开通商家</text>
 
 				<view class="code-box">
 					<text class="code-label">你的商家注册码</text>
@@ -82,21 +86,21 @@
 					<text v-if="submitted.codeUsedAt" class="code-tip is-used">
 						该注册码已于 {{ timeText(submitted.codeUsedAt) }} 使用，一次性码用后即失效。
 					</text>
-					<text v-else class="code-tip">一次性注册码，仅限申请人本人使用 —— 注册时校验申请手机号，请勿外传。</text>
+					<text v-else class="code-tip">一次性注册码，仅限申请人本人使用，请勿外传。</text>
 				</view>
 
-				<!-- 码还没用掉才给注册入口：用过之后点进去只会撞「注册码不正确」 -->
+				<!-- 码还没用掉才给开通入口：用过之后就是普通用户账号，进去会提示无权限 -->
 				<view v-if="!submitted.codeUsedAt" class="portal">
-					<view class="portal-btn" @click="goMerchantRegister">去商家端注册</view>
-					<text class="portal-hint">凭注册码到商家端完成开店，打开登录页后点「立即注册」</text>
+					<view class="portal-btn" @click="goMerchantRegister">去商家端开通</view>
+					<text class="portal-hint">用提交申请时的用户账号登录商家端，登录后按提示开通商家</text>
 					<text class="portal-link tnum">{{ merchantRegisterUrl }}</text>
-					<view class="portal-copy" @click="copyText(merchantRegisterUrl)">复制注册链接</view>
+					<view class="portal-copy" @click="copyText(merchantRegisterUrl)">复制开通链接</view>
 				</view>
 
 				<view class="steps-mini">
-					<text>① 打开商家端登录页，从「立即注册」入口继续</text>
-					<text>② 填写注册码与手机号，手机号须与申请时的 {{ submitted.phone }} 一致</text>
-					<text>③ 设置用户名与密码提交，该账号即为本店店主</text>
+					<text>① 打开商家端登录页，用提交申请时的用户账号登录</text>
+					<text>② 系统识别到入驻申请后，输入上面的商家注册码</text>
+					<text>③ 设置新的商家账号用户名与密码；原用户账号不受影响，两账号自动绑定</text>
 				</view>
 			</view>
 
@@ -179,22 +183,83 @@
 				<text class="tips">主营类目用于商品归类与审核参考，请选择最贴近你实际经营的一项。</text>
 			</view>
 
-			<!-- 资质上传：后端暂无执照字段，如实说明而不是做能传但存不上去的上传框 -->
+			<!-- 身份核验：身份证照片 + 人脸照片 -->
 			<view class="card">
-				<text class="card-title">资质上传</text>
+				<text class="card-title">身份核验</text>
 				<view class="uploads">
-					<view class="upload is-off">
-						<text class="upload-plus">＋</text>
-						<text class="upload-text">上传执照</text>
-						<text class="upload-req"><text class="req">*</text> 营业执照</text>
-					</view>
-					<view class="upload is-off">
-						<text class="upload-plus">＋</text>
-						<text class="upload-text">上传图片</text>
-						<text class="upload-req">经营许可证（选填）</text>
+					<view v-for="item in ID_IMAGES" :key="item.key" class="upload-wrap">
+						<view class="upload" :class="{ 'is-on': form[item.key] }" @click="chooseImage(item.key)">
+							<image
+								v-if="form[item.key]"
+								class="upload-img"
+								:src="form[item.key]"
+								mode="aspectFill"
+							/>
+							<template v-else>
+								<text class="upload-plus">＋</text>
+								<text class="upload-text">{{ item.placeholder }}</text>
+							</template>
+							<view v-if="uploading[item.key]" class="upload-mask">
+								<text class="upload-mask-txt">上传中…</text>
+							</view>
+						</view>
+						<view class="upload-foot">
+							<text class="upload-req"><text class="req">*</text> {{ item.label }}</text>
+							<text v-if="form[item.key]" class="upload-del" @click.stop="removeImage(item.key)">删除</text>
+						</view>
 					</view>
 				</view>
-				<text class="tips">资质图片上传暂未开放，可先提交开店资料，平台会在审核环节向你索取执照。</text>
+				<text class="tips">身份证照片请上传人像面（信息清晰、无遮挡）；人脸照片请本人正脸自拍，用于身份核验。</text>
+			</view>
+
+			<!-- 品牌认证（选填）：填了品牌名就必须上传材料（图片或文档） -->
+			<view class="card">
+				<text class="card-title">品牌认证申请（选填）</text>
+
+				<view class="field">
+					<text class="field-label">品牌名称</text>
+					<input
+						class="field-input"
+						v-model="form.brandName"
+						placeholder="选填：需要认证的品牌名称"
+						placeholder-class="ph"
+						maxlength="100"
+						@blur="onBrandNameBlur"
+					/>
+				</view>
+
+				<!-- 填了品牌名才要求上传材料 -->
+				<view v-if="form.brandName.trim()" class="uploads is-brand">
+					<view class="upload-wrap">
+						<view class="upload" :class="{ 'is-on': form.brandAuthFile }" @click="chooseBrandFile">
+							<image
+								v-if="form.brandAuthFile && form.brandAuthFileType === 'image'"
+								class="upload-img"
+								:src="form.brandAuthFile"
+								mode="aspectFill"
+							/>
+							<template v-else-if="form.brandAuthFile">
+								<text class="upload-plus">📄</text>
+								<text class="upload-text">已上传文档</text>
+							</template>
+							<template v-else>
+								<text class="upload-plus">＋</text>
+								<text class="upload-text">上传图片或文档</text>
+							</template>
+							<view v-if="uploading.brandAuthFile" class="upload-mask">
+								<text class="upload-mask-txt">上传中…</text>
+							</view>
+						</view>
+						<view class="upload-foot">
+							<text class="upload-req"><text class="req">*</text> 认证材料</text>
+							<text v-if="form.brandAuthFile" class="upload-del" @click.stop="removeBrandFile">删除</text>
+						</view>
+					</view>
+				</view>
+
+				<text class="tips">{{ form.brandName.trim()
+					? '支持 JPG / PNG / PDF / DOC / DOCX，不超过 10MB；填写品牌名称后必须上传。'
+					: '如需认证自有品牌，请先填写品牌名称，再上传认证材料；不填写不影响入驻审核。' }}</text>
 			</view>
 		</block>
 
@@ -220,7 +285,7 @@
 </template>
 
 <script>
-import { createMerchantApplication, getMyMerchantApplication } from '@/api/request'
+import { createMerchantApplication, getMyMerchantApplication, uploadImage } from '@/api/request'
 
 /**
  * 商家端（商家工作台）登录页。
@@ -250,6 +315,12 @@ const STEPS = [
 
 const CATEGORIES = ['手机数码', '电脑办公', '家居家具', '服饰鞋帽', '食品保健', '日用百货']
 
+/** 身份核验要传的两张图：身份证（人像面）+ 本人人脸照片 */
+const ID_IMAGES = [
+	{ key: 'idCardImage', label: '身份证照片', placeholder: '上传人像面' },
+	{ key: 'faceImage', label: '人脸照片', placeholder: '上传本人自拍' },
+]
+
 /** 后端 status 值 → 文案 */
 const STATUS = {
 	pending: { text: '审核中', desc: '资料已提交，平台正在审核，请耐心等待', step: 1 },
@@ -271,12 +342,25 @@ export default {
 			retrying: false,
 			/** 上次的审核意见，重填时置顶提示 */
 			lastRemark: '',
-			form: { shopName: '', contactName: '', phone: '', category: '' },
+			form: {
+				shopName: '',
+				contactName: '',
+				phone: '',
+				category: '',
+				idCardImage: '',
+				faceImage: '',
+				// 品牌认证申请（选填）：填了品牌名就必须传材料
+				brandName: '',
+				brandAuthFile: '',
+				brandAuthFileType: '',
+			},
+			uploading: { idCardImage: false, faceImage: false, brandAuthFile: false },
 			submitting: false,
 			merchantRegisterUrl: MERCHANT_LOGIN_URL,
 			PERKS,
 			STEPS,
 			CATEGORIES,
+			ID_IMAGES,
 			STATUS_DESC,
 		}
 	},
@@ -321,8 +405,8 @@ export default {
 			// #endif
 			// #ifndef H5
 			uni.showModal({
-				title: '商家端注册',
-				content: '请在浏览器打开注册链接完成开店：\n' + url,
+				title: '商家端开通',
+				content: '请在浏览器打开商家端登录链接完成开通：\n' + url,
 				showCancel: false,
 				confirmText: '复制链接',
 				success: (r) => {
@@ -353,16 +437,121 @@ export default {
 			const s = this.submitted || {}
 			this.form = {
 				shopName: s.shopName || '',
-				// 旧记录可能只有 realName（联系人/实名同义），两个都兜一下
-				contactName: s.contactName || s.realName || '',
+				contactName: s.contactName || '',
 				phone: s.phone || '',
 				category: s.category || '',
+				idCardImage: s.idCardImage || '',
+				faceImage: s.faceImage || '',
+				brandName: s.brandName || '',
+				brandAuthFile: s.brandAuthFile || '',
+				brandAuthFileType: s.brandAuthFileType || '',
 			}
 			this.lastRemark = s.reviewRemark || ''
 			this.retrying = true
 			this.submitted = null
 			// 表单在页面顶部，状态卡原本在更下面 —— 不滚一下用户会以为页面没反应
 			uni.pageScrollTo({ scrollTop: 0, duration: 200 })
+		},
+		/** 选一张图片并上传，成功后把返回的完整 URL 写进表单对应字段 */
+		chooseImage(key) {
+			if (this.uploading[key]) return
+			uni.chooseImage({
+				count: 1,
+				sizeType: ['compressed'],
+				sourceType: ['album', 'camera'],
+				success: (res) => {
+					const path = res.tempFilePaths && res.tempFilePaths[0]
+					if (!path) return
+					this.uploading[key] = true
+					uploadImage(path)
+						.then((data) => {
+							const url = data && (data.url || data.path)
+							if (!url) throw new Error('上传成功但没有拿到图片地址')
+							this.form[key] = url
+						})
+						.catch((err) => {
+							uni.showToast({ title: (err && err.message) || '图片上传失败', icon: 'none' })
+						})
+						.then(() => {
+							this.uploading[key] = false
+						})
+				},
+			})
+		},
+		removeImage(key) {
+			this.form[key] = ''
+		},
+		/** 品牌认证材料：图片或文档。H5 选文件，小程序从聊天里选，其他端退化为选图 */
+		chooseBrandFile() {
+			if (this.uploading.brandAuthFile) return
+			const fail = (err) => {
+				if (err && /cancel/i.test(err.errMsg || '')) return
+				uni.showToast({ title: (err && err.errMsg) || '选择文件失败', icon: 'none' })
+			}
+			const onPick = (path, name) => {
+				if (!path) return
+				const isImage = /\.(jpg|jpeg|png|gif|webp)$/i.test(name || path)
+				this.uploading.brandAuthFile = true
+				uploadImage(path)
+					.then((data) => {
+						const url = data && (data.url || data.path)
+						if (!url) throw new Error('上传成功但没有拿到文件地址')
+						this.form.brandAuthFile = url
+						this.form.brandAuthFileType = isImage ? 'image' : 'document'
+					})
+					.catch((err) => {
+						uni.showToast({ title: (err && err.message) || '材料上传失败', icon: 'none' })
+					})
+					.then(() => {
+						this.uploading.brandAuthFile = false
+					})
+			}
+
+			// #ifdef H5
+			uni.chooseFile({
+				count: 1,
+				extension: ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.pdf', '.doc', '.docx'],
+				success: (res) => {
+					const file = (res.tempFiles && res.tempFiles[0]) || {}
+					onPick(file.path || (res.tempFilePaths && res.tempFilePaths[0]), file.name)
+				},
+				fail,
+			})
+			// #endif
+
+			// #ifdef MP-WEIXIN
+			uni.chooseMessageFile({
+				count: 1,
+				type: 'file',
+				extension: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf', 'doc', 'docx'],
+				success: (res) => {
+					const file = (res.tempFiles && res.tempFiles[0]) || {}
+					onPick(file.path, file.name)
+				},
+				fail,
+			})
+			// #endif
+
+			// #ifndef H5 || MP-WEIXIN
+			uni.chooseImage({
+				count: 1,
+				sizeType: ['compressed'],
+				sourceType: ['album', 'camera'],
+				success: (res) => onPick(res.tempFilePaths && res.tempFilePaths[0]),
+				fail,
+			})
+			// #endif
+		},
+		removeBrandFile() {
+			this.form.brandAuthFile = ''
+			this.form.brandAuthFileType = ''
+		},
+		/** 品牌名被清空时顺手清掉材料，避免留下「有材料、没名字」的无主文件 */
+		onBrandNameBlur() {
+			if (!String(this.form.brandName || '').trim() && this.form.brandAuthFile) {
+				this.form.brandAuthFile = ''
+				this.form.brandAuthFileType = ''
+			}
 		},
 		/** GET /merchant-applications/mine 返回 { list, total }，取最近一条 */
 		firstApplication(res) {
@@ -377,24 +566,29 @@ export default {
 			if (contact.length > 20) return uni.showToast({ title: '联系人最多 20 个字', icon: 'none' })
 			if (!/^1[3-9]\d{9}$/.test(f.phone)) return uni.showToast({ title: '请填写 11 位有效手机号', icon: 'none' })
 			if (!f.category) return uni.showToast({ title: '请选择主营类目', icon: 'none' })
+			if (!f.idCardImage) return uni.showToast({ title: '请上传身份证照片', icon: 'none' })
+			if (!f.faceImage) return uni.showToast({ title: '请上传人脸照片', icon: 'none' })
+			if (this.uploading.idCardImage || this.uploading.faceImage || this.uploading.brandAuthFile) {
+				return uni.showToast({ title: '图片正在上传，请稍候', icon: 'none' })
+			}
+			// 品牌认证选填：填了品牌名就必须有材料
+			const brandName = String(f.brandName || '').trim()
+			if (brandName && !f.brandAuthFile) {
+				return uni.showToast({ title: '填写品牌名称后必须上传认证材料', icon: 'none' })
+			}
 
 			this.submitting = true
 			createMerchantApplication({
 				shopName: f.shopName.trim(),
-				/*
-				 * ⚠ 两个字段都要传，别只传 contactName。
-				 *   服务器上跑的后端不一定是新版：旧版 DTO 里**没有 contactName**，
-				 *   而 ValidationPipe 开了 whitelist，未声明字段会被直接剔除 ——
-				 *   结果后端收到 realName=undefined，一次性抛出
-				 *   「请填写实名 / 实名至少 2 个字 / 实名最多 20 个字 / 实名请填写中文或英文真实姓名」五条错误。
-				 *   同时传 realName 后，新旧后端都能拿到姓名：
-				 *     · 旧版：只认 realName，校验通过；
-				 *     · 新版：contactName 与 realName 会落到同一份姓名上，不冲突。
-				 */
 				contactName: contact,
-				realName: contact,
 				phone: f.phone.trim(),
 				category: f.category,
+				idCardImage: f.idCardImage,
+				faceImage: f.faceImage,
+				// 品牌认证为选填：没填品牌名就整组不传
+				brandName: brandName || undefined,
+				brandAuthFile: brandName ? f.brandAuthFile : undefined,
+				brandAuthFileType: brandName ? f.brandAuthFileType || 'image' : undefined,
 			})
 				.then(async () => {
 					// 提交成功 → 退出「重填」态，之后 onShow 的 load() 恢复正常
@@ -412,6 +606,7 @@ export default {
 						applicationNo: '--',
 						shopName: f.shopName.trim(),
 						category: f.category,
+						brandName: brandName || '',
 						createdAt: Date.now(),
 						status: 'pending',
 					}
@@ -452,7 +647,7 @@ export default {
 .page {
 	min-height: 100vh;
 	background: var(--bg-page);
-	/* 给固定的提交栏留够高度，否则资质上传卡和协议行会被压在按钮下面 */
+	/* 给固定的提交栏留够高度，否则身份核验卡和协议行会被压在按钮下面 */
 	padding-bottom: calc(200rpx + env(safe-area-inset-bottom));
 }
 
@@ -840,28 +1035,71 @@ export default {
 	color: var(--text-2);
 }
 
-/* ===== 资质上传（后端暂无字段，如实置灰） ===== */
+/* ===== 身份核验图片上传 ===== */
 .uploads {
 	display: flex;
 	gap: 18rpx;
 	margin-top: 20rpx;
 }
 
-.upload {
+.upload-wrap {
 	flex: 1;
+	min-width: 0;
+}
+
+.upload {
+	position: relative;
 	height: 168rpx;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
 	gap: 8rpx;
+	overflow: hidden;
 	border-radius: var(--radius-md);
 	border: 2rpx dashed #cfd7e3;
 	background: #f8fafc;
 }
 
-.upload.is-off {
-	opacity: 0.6;
+.upload.is-on {
+	border-style: solid;
+	border-color: var(--brand-1);
+	background: #fff;
+}
+
+.upload-img {
+	width: 100%;
+	height: 100%;
+}
+
+.upload-mask {
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: rgba(0, 0, 0, 0.45);
+}
+
+.upload-mask-txt {
+	font-size: 24rpx;
+	color: #fff;
+}
+
+.upload-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-top: 10rpx;
+}
+
+.upload-del {
+	padding: 4rpx 8rpx;
+	font-size: 22rpx;
+	color: #e8453c;
 }
 
 .upload-plus {
@@ -878,6 +1116,12 @@ export default {
 .upload-req {
 	font-size: 20rpx;
 	color: var(--text-3);
+}
+
+/* 品牌认证材料只有一个上传位，别把 168rpx 高的虚线框拉满整行 */
+.uploads.is-brand .upload-wrap {
+	flex: none;
+	width: 320rpx;
 }
 
 /* ===== 提交栏 ===== */

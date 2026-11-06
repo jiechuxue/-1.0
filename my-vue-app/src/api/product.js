@@ -16,6 +16,13 @@ export const getProductDetail = (id) => {
   return request.get(`/products/${id}`)
 }
 
+// 只取商品图（售后详情等页面的「补一张商品图」场景）：
+// 商品可能早已下架 / 被删除，这里用 silent 吞掉「商品不存在」的红条 ——
+// 拿不到图就安静降级成「无图」，不该打扰正在处理售后的人。
+export const getProductImage = (id) => {
+  return request.get(`/products/${id}`, { silent: true })
+}
+
 // 创建商品（merchantId 由服务端自动绑定为当前登录商家）
 export const createProduct = (data) => {
   return request.post('/products', data)

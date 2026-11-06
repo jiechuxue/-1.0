@@ -809,6 +809,93 @@ export class UsersService {
   }
 
   /**
+   * 店员经营明细（店员详情弹窗）：最近上架商品 / 最近处理订单 / 最近处理售后。
+   *
+   * 归属口径与店员的业务量统计保持一致：商品按 createdBy，订单与售后按 processedBy。
+   * 只回最近 6 条用于展示，完整数量放在 counts 里，避免把整表搬到弹窗。
+   */
+  async getStaffWork(
+    operatorId: number,
+    staffId: number,
+  ): Promise<typeof ResponseWrapper.success.arguments> {
+    // 同一条明细既给商家端「店员管理」用，也给管理端商家详情的「员工与权限」用：
+    // 管理员可以看任意店员，店主仍只能看本店的人。
+    const operatorRole = await this.findUserRole(operatorId);
+    let staff: User;
+    if (operatorRole === 'admin') {
+      const target = await this.userRepository.findOne({
+        where: { id: staffId },
+      });
+      if (!target || target.role !== 'merchant' || !target.merchantId) {
+        throw new NotFoundException('店员账号不存在');
+      }
+      staff = target;
+    } else {
+      ({ staff } = await this.assertOwnerAndStaff(operatorId, staffId));
+    }
+
+    const [products, orders, aftersales, productCount, orderCount, aftersaleCount] =
+      await Promise.all([
+        this.productRepository.find({
+          where: { createdBy: staffId },
+          order: { createdAt: 'DESC' },
+          take: 6,
+        }),
+        this.orderRepository.find({
+          where: { processedBy: staffId },
+          order: { updatedAt: 'DESC' },
+          take: 6,
+        }),
+        this.afterSaleRepository.find({
+          where: { processedBy: staffId },
+          order: { updatedAt: 'DESC' },
+          take: 6,
+        }),
+        this.productRepository.count({ where: { createdBy: staffId } }),
+        this.orderRepository.count({ where: { processedBy: staffId } }),
+        this.afterSaleRepository.count({ where: { processedBy: staffId } }),
+      ]);
+
+    return ResponseWrapper.success(
+      {
+        staffId: staff.id,
+        counts: { productCount, orderCount, aftersaleCount },
+        products: products.map((p) => ({
+          id: p.id,
+          name: p.name,
+          image: p.image,
+          price: p.price,
+          stock: p.stock,
+          status: p.status,
+          createdAt: p.createdAt,
+        })),
+        orders: orders.map((o) => ({
+          id: o.id,
+          orderNo: o.orderNo,
+          productName: o.productName,
+          totalAmount: o.totalAmount,
+          status: o.status,
+          createdAt: o.createdAt,
+          updatedAt: o.updatedAt,
+        })),
+        aftersales: aftersales.map((a) => ({
+          id: a.id,
+          afterSaleNo: a.afterSaleNo,
+          orderNo: a.orderNo,
+          productName: a.productName,
+          type: a.type,
+          status: a.status,
+          reason: a.reason,
+          reply: a.reply,
+          createdAt: a.createdAt,
+          processedAt: a.processedAt,
+        })),
+      },
+      '获取店员经营明细成功',
+    );
+  }
+
+  /**
    * 店主给某个店员分配功能权限。
    *
    * 权限 key 的合法性由 DTO 的 `@IsIn(..., { each: true })` 逐个校验过了，
@@ -1040,6 +1127,16 @@ export class UsersService {
       order: { createdAt: 'ASC' },
     });
 
+    // 每个员工的业务量：口径与商家端「店员管理」完全一致 —— 商品按 createdBy，
+    // 订单与售后按 processedBy。一次分组查完，不给每个员工单独发 SQL。
+    const staffIds = employeeRows.map((e) => e.id);
+    const [staffProductCounts, staffOrderCounts, staffAftersaleCounts] =
+      await Promise.all([
+        this.countGrouped(this.productRepository, 'p', 'createdBy', staffIds),
+        this.countGrouped(this.orderRepository, 'o', 'processedBy', staffIds),
+        this.countGrouped(this.afterSaleRepository, 'a', 'processedBy', staffIds),
+      ]);
+
     // 入驻来源：该店最近的一条入驻申请（门店可能是店主注册前提交申请换来的码）。
     //
     // ⚠ 两个锚点都要查，不能只看 `userId`：申请表上的 userId 是**用户端那个人**，
@@ -1109,7 +1206,6 @@ export class UsersService {
               closeTime: shopUser.closeTime || '',
               storeType: shopUser.storeType || '',
               isVerified: !!shopUser.isVerified,
-              realName: shopUser.realName || '',
               phone: shopUser.phone || '',
               email: shopUser.email || '',
             }
@@ -1135,6 +1231,9 @@ export class UsersService {
             ...e,
             role: 'merchant',
             isOwner: false,
+            productCount: staffProductCounts.get(e.id) ?? 0,
+            orderCount: staffOrderCounts.get(e.id) ?? 0,
+            aftersaleCount: staffAftersaleCounts.get(e.id) ?? 0,
           })),
         },
         application: application
@@ -1148,6 +1247,8 @@ export class UsersService {
               creditCode: application.creditCode,
               shopAddress: application.shopAddress,
               businessLicense: application.businessLicense,
+              idCardImage: application.idCardImage,
+              faceImage: application.faceImage,
               phone: application.phone,
               status: application.status,
               grantedCode: application.grantedCode,

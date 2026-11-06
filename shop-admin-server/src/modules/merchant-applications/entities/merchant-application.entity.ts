@@ -67,6 +67,14 @@ export class MerchantApplication {
   @Column({ type: 'varchar', length: 500, nullable: true })
   businessLicense: string | null;
 
+  /** 身份证照片（上传接口返回的完整 URL） */
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  idCardImage: string | null;
+
+  /** 人脸照片（本人自拍 / 手持身份证，用于身份核验） */
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  faceImage: string | null;
+
   /** 联系人姓名（「有事找谁」，可以是代填人） */
   @Column({ length: 50 })
   contactName: string;
@@ -93,6 +101,28 @@ export class MerchantApplication {
   /** 店铺简介 / 经营说明（可空） */
   @Column({ type: 'text', nullable: true })
   intro: string | null;
+
+  /* ================= 品牌认证申请（选填） =================
+   * 申请人在入驻申请里可选填一个要认证的品牌名 + 材料（图片或文档）。
+   * 非空时提交手续会同时在 `brands` 表建一条待审核品牌（用于管理端「品牌管理」展示），
+   * 入驻申请审核通过 / 驳回时同步该品牌状态；`brandId` 记录这条品牌，便于详情页追溯。
+   */
+
+  /** 品牌名称（选填；填了就必须传材料） */
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  brandName: string | null;
+
+  /** 品牌认证材料 URL（图片或文档） */
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  brandAuthFile: string | null;
+
+  /** 材料类型：image=图片 / document=文档 */
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  brandAuthFileType: string | null;
+
+  /** 对应的 brands.id（提交时创建；未申请品牌时为空） */
+  @Column({ type: 'int', nullable: true })
+  brandId: number | null;
 
   @Column({ length: 20, default: 'pending' })
   status: string;

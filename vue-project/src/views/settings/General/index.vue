@@ -1,14 +1,15 @@
 <script setup>
-import { computed, onMounted, ref, reactive } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Shop, CopyDocument, Clock, CircleCheck, CircleClose, TopRight, Plus } from '@element-plus/icons-vue'
+import { Shop, CopyDocument, Clock, CircleCheck, CircleClose, TopRight } from '@element-plus/icons-vue'
 import { getScale, setScale, SCALE_PRESETS } from '@/utils/display'
 import { getTheme, setTheme } from '@/utils/theme'
 import { formatDateTime } from '@/utils/format'
-import { CATEGORIES } from '@/config/categories'
-import { applyMerchant, getMyMerchantApplications } from '@/api/merchantApplication'
-import { uploadFile } from '@/api/upload'
+import { getMyMerchantApplications } from '@/api/merchantApplication'
 import { buildMerchantLoginUrl } from '@/config/merchantPortal'
+
+const router = useRouter()
 
 /** 当前选中的页面大小档位（0-2 的索引或直接存 value） */
 const current = ref(1)
@@ -67,138 +68,9 @@ const loadApplications = async () => {
   }
 }
 
-/* ---------- 申请表单 ---------- */
-const applyVisible = ref(false)
-const submitting = ref(false)
-const applyFormRef = ref()
-
-const applyForm = reactive({
-  shopName: '',
-  contactName: '',
-  phone: '',
-  creditCode: '',
-  shopAddress: '',
-  businessLicense: '',
-  category: '',
-  intro: '',
-})
-const licenseList = ref([])
-const uploadingLicense = ref(false)
-
-const applyRules = {
-  shopName: [{ required: true, message: '请填写店铺名称', trigger: 'blur' }],
-  contactName: [{ required: true, message: '请填写联系人', trigger: 'blur' }],
-  phone: [
-    { required: true, message: '请填写联系电话', trigger: 'blur' },
-    // 后端 @Matches(/^1[3-9]\d{9}$/)：前端先兜住，别让用户白跑一趟接口
-    { pattern: /^1[3-9]\d{9}$/, message: '请输入 11 位有效的手机号', trigger: 'blur' },
-  ],
-  // 统一社会信用代码：营业执照上的 18 位代码，后端同规则校验
-  creditCode: [
-    { required: true, message: '请填写统一社会信用代码', trigger: 'blur' },
-    {
-      pattern: /^[0-9a-zA-Z]{18}$/,
-      message: '统一社会信用代码为 18 位字母或数字',
-      trigger: 'blur',
-    },
-  ],
-  shopAddress: [{ required: true, message: '请填写店铺地址', trigger: 'blur' }],
-  // 营业执照先上传拿 URL，校验只认这个字段有没有值
-  businessLicense: [
-    {
-      validator: (_rule, _value, callback) => {
-        return applyForm.businessLicense
-          ? callback()
-          : callback(new Error('请上传营业执照'))
-      },
-      trigger: 'change',
-    },
-  ],
-  category: [{ required: true, message: '请选择主营类目', trigger: 'change' }],
-}
-
-/** 营业执照上传：与前台上传接口同一套限制（10MB 图片） */
-const beforeLicenseUpload = (file) => {
-  if (!/^image\/(jpeg|png|gif|webp)$/.test(file.type)) {
-    ElMessage.warning('营业执照请上传 JPG / PNG / GIF / WEBP 图片')
-    return false
-  }
-  if (file.size > 10 * 1024 * 1024) {
-    ElMessage.warning('图片不能超过 10MB')
-    return false
-  }
-  return true
-}
-
-const uploadLicense = async (options) => {
-  uploadingLicense.value = true
-  try {
-    const res = await uploadFile(options.file, (p) => {
-      options.onProgress?.({ percent: p })
-    })
-    const url = res?.data?.url
-    if (!url) throw new Error('上传成功但没有拿到图片地址')
-    applyForm.businessLicense = url
-    options.onSuccess(res)
-    applyFormRef.value?.validateField?.('businessLicense')?.catch(() => {})
-  } catch (err) {
-    options.onError?.(err)
-    if (!err?.response) ElMessage.error(err?.message || '营业执照上传失败')
-  } finally {
-    uploadingLicense.value = false
-  }
-}
-
-const handleLicenseRemove = (file) => {
-  // 新上传的文件地址在 response 里；回填的旧执照只有一个 url
-  const url = file?.response?.data?.url || file?.url
-  if (url && applyForm.businessLicense === url) applyForm.businessLicense = ''
-}
-
-const openApply = () => {
-  // 被驳回后重新申请：把上次填过的资料回填，用户只改有问题的那几项即可
-  const prev = latest.value?.status === 'rejected' ? latest.value : null
-  applyForm.shopName = prev?.shopName || ''
-  applyForm.contactName = prev?.contactName || ''
-  applyForm.phone = prev?.phone || ''
-  applyForm.creditCode = prev?.creditCode || ''
-  applyForm.shopAddress = prev?.shopAddress || ''
-  applyForm.businessLicense = prev?.businessLicense || ''
-  applyForm.category = prev?.category || ''
-  applyForm.intro = prev?.intro || ''
-  // 已上传的营业执照回填到上传列表里，否则表单有值但缩略图是空的
-  licenseList.value = prev?.businessLicense
-    ? [{ name: '营业执照', url: prev.businessLicense }]
-    : []
-  applyVisible.value = true
-}
-
-const submitApply = async () => {
-  const valid = await applyFormRef.value?.validate().catch(() => false)
-  if (!valid || submitting.value) return
-
-  submitting.value = true
-  try {
-    const res = await applyMerchant({
-      shopName: applyForm.shopName.trim(),
-      contactName: applyForm.contactName.trim(),
-      phone: applyForm.phone.trim(),
-      creditCode: applyForm.creditCode.trim().toUpperCase(),
-      shopAddress: applyForm.shopAddress.trim(),
-      businessLicense: applyForm.businessLicense,
-      category: applyForm.category,
-      // 空串不发：后端 @IsOptional + @Transform，传 undefined 最干净
-      intro: applyForm.intro.trim() || undefined,
-    })
-    ElMessage.success(res?.message || '申请已提交，请等待管理员审核')
-    applyVisible.value = false
-    await loadApplications()
-  } catch (e) {
-    // 失败提示（含「已有申请在审核中」这类）由响应拦截器统一弹出
-  } finally {
-    submitting.value = false
-  }
-}
+/* ---------- 申请入口 ---------- */
+// 申请表单已拆到独立页面：/set/merchant-apply（原弹窗内容原样搬过去）
+const openApply = () => router.push('/set/merchant-apply')
 
 /* ---------- 复制注册码 ---------- */
 const copyCode = async (code) => {
@@ -223,8 +95,8 @@ const copyCode = async (code) => {
 }
 
 /* ---------- 去商家端登录 ---------- */
-// 申请通过后给一个直达链接：落到商家端登录页。商家从登录页底部「立即注册」入口
-// 继续完成开店注册（注册时手机号必须与申请时填写的保持一致，后端强校验）。
+// 申请通过后给一个直达链接：落到商家端登录页。申请人用**提交申请时的用户账号**登录，
+// 系统识别到入驻申请后，现场校验注册码并设置新的商家账号（原账号保持不变、两账号自动绑定）。
 const loginUrl = buildMerchantLoginUrl()
 
 const openMerchantLogin = () => {
@@ -273,7 +145,7 @@ const openMerchantLogin = () => {
       <div class="card-head">
         <div class="card-head-text">
           <strong>商家入驻</strong>
-          <span>申请开店铺，审核通过后凭注册码到商家端完成注册</span>
+          <span>申请开店铺，审核通过后用申请账号登录商家端完成开通</span>
         </div>
         <el-tag :type="statusMeta.type" effect="light" size="small">{{ statusMeta.label }}</el-tag>
       </div>
@@ -283,7 +155,7 @@ const openMerchantLogin = () => {
         <template v-if="!latest">
           <p class="card-line">
             你可以申请成为入驻商家：提交店铺资料后由管理员审核，通过后会发放一枚专属注册码，
-            用它到<strong>商家端注册页</strong>完成注册即可开店。
+            用提交申请时的账号登录<strong>商家端</strong>，按提示校验注册码即可开通商家。
           </p>
           <el-button type="primary" :icon="Shop" @click="openApply">申请注册商家</el-button>
         </template>
@@ -318,11 +190,11 @@ const openMerchantLogin = () => {
               该注册码已于 {{ formatDateTime(latest.codeUsedAt) }} 使用，一次性码用后即失效。
             </p>
             <p v-else class="code-tip">
-              一次性注册码，仅限<strong>申请人本人</strong>使用 —— 注册时校验申请手机号，请勿外传。
+              一次性注册码，仅限<strong>申请人本人</strong>使用 —— 开通时校验注册码，请勿外传。
             </p>
           </div>
 
-          <!-- 码还没用掉才给入口：用过之后点进去只会撞「注册码不正确」 -->
+          <!-- 码还没用掉才给入口：用过之后就是普通用户账号，登录商家端会提示无权限 -->
           <div v-if="!latest.codeUsedAt" class="portal-row">
             <el-button type="primary" :icon="TopRight" @click="openMerchantLogin">
               去商家端登录
@@ -331,13 +203,14 @@ const openMerchantLogin = () => {
           </div>
 
           <ul class="steps">
-            <li>点上面的按钮打开<strong>商家端登录页</strong>，从「立即注册」入口继续</li>
+            <li>点上面的按钮打开<strong>商家端登录页</strong>，用提交申请时的用户账号登录</li>
             <li>
-              填写注册码与手机号完成开店，手机号必须与申请时的
-              <strong>{{ latest.phone }}</strong> 一致，否则无法通过校验
+              登录后系统识别到入驻申请，<strong>密码框下方会出现注册码输入框</strong>，填入
+              <strong>{{ latest.grantedCode }}</strong>
             </li>
             <li>
-              设置用户名与密码提交，该账号即为<strong>本店店主</strong>，之后即可直接登录商家端管理店铺
+              校验通过后自动开通商家账号（系统生成新的商家登录名，密码沿用原账号）；
+              <strong>原用户账号保持不变</strong>，仍可登录用户端，两个账号自动绑定
             </li>
           </ul>
         </template>
@@ -358,91 +231,6 @@ const openMerchantLogin = () => {
         </template>
       </div>
     </section>
-
-    <!-- 申请表单弹窗 -->
-    <el-dialog
-      v-model="applyVisible"
-      title="申请注册商家"
-      width="580px"
-      align-center
-      destroy-on-close
-      class="apply-dialog"
-    >
-      <p class="apply-intro">
-        填写店铺资料提交申请，管理员审核通过后会给你一枚专属注册码，凭码到商家端完成注册。
-      </p>
-      <el-form
-        ref="applyFormRef"
-        :model="applyForm"
-        :rules="applyRules"
-        label-width="120px"
-        class="apply-form"
-      >
-        <el-form-item label="店铺名称" prop="shopName">
-          <el-input v-model="applyForm.shopName" maxlength="50" placeholder="例如：星河数码专营店" />
-        </el-form-item>
-        <el-form-item label="联系人" prop="contactName">
-          <el-input v-model="applyForm.contactName" maxlength="20" placeholder="请填写联系人姓名" />
-        </el-form-item>
-        <el-form-item label="联系电话" prop="phone">
-          <el-input v-model="applyForm.phone" maxlength="11" placeholder="11 位手机号" />
-        </el-form-item>
-        <el-form-item label="统一社会信用代码" prop="creditCode">
-          <el-input
-            v-model="applyForm.creditCode"
-            maxlength="18"
-            placeholder="营业执照上的 18 位代码"
-            @input="applyForm.creditCode = applyForm.creditCode.toUpperCase()"
-          />
-        </el-form-item>
-        <el-form-item label="店铺地址" prop="shopAddress">
-          <el-input
-            v-model="applyForm.shopAddress"
-            type="textarea"
-            :rows="2"
-            maxlength="200"
-            placeholder="例如：浙江省杭州市西湖区文三路 90 号"
-          />
-        </el-form-item>
-        <el-form-item label="营业执照" prop="businessLicense">
-          <div class="license-field">
-            <el-upload
-              v-model:file-list="licenseList"
-              :class="{ 'is-full': licenseList.length > 0 }"
-              list-type="picture-card"
-              :limit="1"
-              :http-request="uploadLicense"
-              :before-upload="beforeLicenseUpload"
-              :on-remove="handleLicenseRemove"
-              accept="image/jpeg,image/png,image/gif,image/webp"
-            >
-              <el-icon><Plus /></el-icon>
-            </el-upload>
-            <p class="license-tip">支持 JPG / PNG / GIF / WEBP，不超过 10MB</p>
-          </div>
-        </el-form-item>
-        <el-form-item label="主营类目" prop="category">
-          <el-select v-model="applyForm.category" placeholder="请选择主营类目" style="width: 100%">
-            <el-option v-for="c in CATEGORIES" :key="c.name" :label="c.short" :value="c.short" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="店铺简介" prop="intro">
-          <el-input
-            v-model="applyForm.intro"
-            type="textarea"
-            :rows="3"
-            maxlength="200"
-            show-word-limit
-            placeholder="选填：经营品类、货源优势等"
-          />
-        </el-form-item>
-      </el-form>
-
-      <template #footer>
-        <el-button @click="applyVisible = false">取消</el-button>
-        <el-button type="primary" :loading="submitting" @click="submitApply">提交申请</el-button>
-      </template>
-    </el-dialog>
   </div>
 </template>
 
@@ -683,41 +471,6 @@ const openMerchantLogin = () => {
   line-height: 1.7;
   color: var(--text-1);
   word-break: break-all;
-}
-
-.apply-intro {
-  margin: 0 0 16px;
-  font-size: 13px;
-  line-height: 1.7;
-  color: var(--text-3);
-}
-
-/* 营业执照上传：上传后隐藏加号，只留一张证件图 */
-.license-field {
-  width: 100%;
-}
-
-.license-field :deep(.el-upload--picture-card) {
-  width: 120px;
-  height: 120px;
-  border-radius: 10px;
-}
-
-.license-field :deep(.el-upload-list--picture-card .el-upload-list__item) {
-  width: 120px;
-  height: 120px;
-  border-radius: 10px;
-}
-
-.license-field.is-full :deep(.el-upload--picture-card) {
-  display: none;
-}
-
-.license-tip {
-  margin: 6px 0 0;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--text-3);
 }
 
 @media (max-width: 520px) {

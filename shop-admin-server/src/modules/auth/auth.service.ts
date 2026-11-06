@@ -10,7 +10,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, QueryDeepPartialEntity, Repository } from 'typeorm';
 import * as bcrypt from 'bcryptjs';
-import { randomBytes } from 'crypto';
+import { randomBytes, randomInt } from 'crypto';
 import { randomMerchantCode } from '../../common/utils/merchant-code.util';
 import {
   isShopOwner,
@@ -18,10 +18,15 @@ import {
 } from '../../common/utils/staff-permissions.util';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { MerchantSetupDto } from './dto/merchant-setup.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { ClientType } from './dto/client-type.enum';
-import { AuthUserVo, LoginResponseVo } from './vo/auth.vo';
+import {
+  AuthUserVo,
+  LoginResponseVo,
+  MerchantFirstLoginVo,
+} from './vo/auth.vo';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { SmsLoginDto } from './dto/sms-login.dto';
 import {
@@ -32,7 +37,6 @@ import {
   SMS_MAX_TRIES,
 } from './sms-code.store';
 import { User } from '../users/entities/user.entity';
-import { MerchantApplication } from '../merchant-applications/entities/merchant-application.entity';
 import { MerchantApplicationsService } from '../merchant-applications/merchant-applications.service';
 import { MessagesService } from '../messages/messages.service';
 import { CouponsService } from '../coupons/coupons.service';
@@ -49,6 +53,10 @@ const toStoreCoord = (v: number | null | undefined): number | null => {
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
 };
+
+/** 随机用户名（编号）位数：8 位数字，空间足够大，撞号后再抽一次即可 */
+const RANDOM_USERNAME_MIN = 10_000_000;
+const RANDOM_USERNAME_MAX = 100_000_000;
 
 @Injectable()
 export class AuthService {
@@ -75,7 +83,9 @@ export class AuthService {
    *  - clientType='merchant' ：仅 role='merchant' 的商家账号可登录商家端
    *  - clientType='user'     ：仅 role='user'     的普通用户账号可登录用户端
    */
-  async login(dto: LoginDto): Promise<LoginResponseVo> {
+  async login(
+    dto: LoginDto,
+  ): Promise<LoginResponseVo | MerchantFirstLoginVo> {
     const clientType = dto.clientType ?? ClientType.USER;
 
     // Find user by username or email
@@ -124,6 +134,28 @@ export class AuthService {
         );
       }
       throw new UnauthorizedException('账号已被禁用');
+    }
+
+    // 入驻申请已通过、商家账号还没开：申请人用**原用户账号**登录商家端时，
+    // 不按「端隔离」直接拒掉，而是回一个「首次登录」提示（不带 token），
+    // 由前端弹窗引导校验注册码、现场创建商家账号。
+    // 注册码被核销后这里就查不到了，之后该用户账号登录商家端会落回下面的 401。
+    if (clientType === ClientType.MERCHANT && user.role === 'user') {
+      const pendingApplication =
+        await this.merchantApplicationsService.findApprovedUnusedByUserId(
+          user.id,
+        );
+      if (pendingApplication) {
+        return {
+          firstLogin: true,
+          applicantUsername: user.username,
+          application: {
+            applicationNo: pendingApplication.applicationNo,
+            shopName: pendingApplication.shopName,
+            phoneMasked: this.maskPhone(pendingApplication.phone || ''),
+          },
+        };
+      }
     }
 
     // 端隔离校验：三端账号互不相通
@@ -280,13 +312,16 @@ export class AuthService {
   /**
    * 手机号首次登录时建号。
    *
-   * 用户名直接取手机号：能走到这里说明前面按 `username = phone` 没查到，
-   * 这个用户名是空的。并发下仍可能撞唯一索引，那就再查一次、复用对方刚建好的账号。
+   * 用户名随机生成编号，不再直接取手机号：
+   * 手机号是联系方式、会变更，也不该出现在登录名里；真正的手机号存在 phone 列。
+   * 能走到这里说明按手机号没查到账号。并发下仍可能同时建号，撞上后
+   * 再按手机号查一次、复用对方刚建好的账号。
    */
   private async createUserByPhone(phone: string): Promise<User> {
     const password = await bcrypt.hash(randomBytes(16).toString('hex'), 10);
+    const username = await this.createDefaultUsername();
     const user = this.userRepository.create({
-      username: phone,
+      username,
       password,
       phone,
       isActive: true,
@@ -297,9 +332,7 @@ export class AuthService {
     try {
       await this.userRepository.save(user);
     } catch (e) {
-      const again = await this.userRepository.findOne({
-        where: [{ phone }, { username: phone }],
-      });
+      const again = await this.userRepository.findOne({ where: { phone } });
       if (again) return again;
       throw e;
     }
@@ -442,9 +475,11 @@ export class AuthService {
     });
 
     if (!user) {
-      // 创建新用户
+      // 创建新用户：用户名随机生成编号，
+      // 不再把 code 派生串和时间戳拼进用户名（既长又看不出注册来源）
+      const username = await this.createDefaultUsername();
       user = this.userRepository.create({
-        username: `user_${openid.substring(0, 10)}_${Date.now()}`,
+        username,
         password: '', // 微信用户不需要密码
         openid,
         nickname: nickname || '微信用户',
@@ -505,33 +540,17 @@ export class AuthService {
       role = 'user';
     }
 
-    // 商家端注册必须提供正确的注册码（admin / user 端不受影响）。
-    // 返回值非空表示用的是「入驻申请通过后生成的专属码」，注册成功后要把它核销掉
-    let grantedApplication: MerchantApplication | null = null;
+    // 商家端注册页只创建「店员账号」：必须填写所属店铺的商家码。
+    // 店主（商家）账号不再从这里产生 —— 入驻申请通过后，申请人在商家端登录页
+    // 校验注册码激活，见 /auth/merchant-setup。
+    let ownerId: number | null = null;
     if (clientType === ClientType.MERCHANT) {
-      grantedApplication = await this.assertMerchantRegisterCode(dto.registerCode);
-    }
-
-    // 用「入驻申请专属码」注册 = 开自己的店，注册出来的必须是**店主账号**：
-    //   ① 手机号必须与申请时填的那个一致 —— 申请是在用户端某个账号下提交的，
-    //      而这里要新建的是商家端账号，用户名/邮箱都对不上，手机号是唯一能把
-    //      「申请人」认成「新店主」的锚点。不校验的话码一旦外传，谁捡到都能顶替开店。
-    //   ② 不能再填商家码 —— 店主不该挂靠在别人的店下面当员工。
-    if (grantedApplication) {
-      this.assertApplicantPhone(grantedApplication, dto.phone);
-      if (dto.merchantCode?.trim()) {
-        throw new BadRequestException(
-          '使用入驻专属注册码开店时无需填写商家码，请清空「商家码」一栏后重试',
-        );
+      const code = dto.merchantCode?.trim();
+      if (!code) {
+        throw new BadRequestException('店员注册必须填写所属店铺的商家码');
       }
+      ownerId = await this.resolveMerchantCodeOwner(code);
     }
-
-    // 商家码（选填）：填了就归属该商家，注册出的账号是「员工账号」，
-    // merchantId 指向所属店主；不填则为独立商家（merchantId 保持 null）。
-    const ownerId =
-      clientType === ClientType.MERCHANT && dto.merchantCode?.trim()
-        ? await this.resolveMerchantCodeOwner(dto.merchantCode)
-        : null;
 
     // Check if username already exists
     const existingUser = await this.userRepository.findOne({
@@ -556,14 +575,12 @@ export class AuthService {
     const hashedPassword = await bcrypt.hash(dto.password, 10);
 
     // 注册方式：先在本地定好再落库，避免 create() 里堆一串三元。
-    // 商家分三种 -> 入驻申请专属码开店 / 商家码成为员工 / 独立商家注册码开店。
+    // 商家端注册现在只产生员工账号（merchant_staff）；店主账号由登录页激活产生（merchant_code）。
     let registerMethod: string;
     if (role === 'admin') {
       registerMethod = 'admin_create';
     } else if (role === 'merchant') {
-      if (grantedApplication) registerMethod = 'merchant_apply';
-      else if (ownerId) registerMethod = 'merchant_staff';
-      else registerMethod = 'merchant_code';
+      registerMethod = 'merchant_staff';
     } else {
       registerMethod = 'password';
     }
@@ -577,24 +594,11 @@ export class AuthService {
       isActive: true,
       role,
       registerMethod,
-      // 店主账号继承申请时填的「店铺名称」当店名（本项目约定：商家昵称 = 店铺名），
-      // 这样用户端店铺页 / 管理端商家详情一上来就显示申请时那个名字，不必商家再手改。
-      // 员工账号与全局码注册的独立商家没有申请单，保持为空。
-      nickname: grantedApplication?.shopName?.trim() || undefined,
-      // 员工账号：归属到「商家码」对应的店主；独立商家 / 申请通过的店主保持 null
+      // 员工账号：归属到「商家码」对应的店主
       merchantId: ownerId ?? undefined,
     });
 
     await this.userRepository.save(user);
-
-    // 专属注册码是一次性的：**用户真正落库之后**才核销。
-    // 放在保存之前的话，注册因用户名重复等原因失败时码会被白白消耗掉。
-    if (grantedApplication) {
-      await this.merchantApplicationsService.markCodeUsed(
-        grantedApplication,
-        user.id,
-      );
-    }
 
     // 新用户(=user 角色)注册成功，补一条欢迎平台通知：
     // 让「平台通知」会话在聊天框默认可见、点开有内容。商家/管理员账号不需要。
@@ -627,6 +631,118 @@ export class AuthService {
   }
 
   /**
+   * 入驻申请通过后的「首次登录开通商家」。
+   *
+   * 申请人在用户端提交的申请挂在原用户账号下，审核通过后到商家端用原账号登录，
+   * 前端拿到 `firstLogin` 提示后来调这里：校验原账号密码 + 注册码，
+   * **新建一个独立的商家账号**（用户名由服务端生成，密码沿用原账号密码），
+   * 并与原用户账号双向绑定：
+   *   · 新商家账号 linkedUserId = 原用户账号 id；
+   *   · 原用户账号 linkedMerchantId = 新商家账号 id。
+   * 原账号保持 role='user'，仍可登录用户端，两个账号互不冲突。
+   */
+  async setupMerchantAccount(dto: MerchantSetupDto): Promise<LoginResponseVo> {
+    // 1) 原用户账号：与登录同一套「用户名或邮箱 + 密码」校验
+    const applicantUsername = dto.applicantUsername.trim();
+    const applicant = await this.userRepository.findOne({
+      where: [{ username: applicantUsername }, { email: applicantUsername }],
+    });
+    if (!applicant) {
+      throw new UnauthorizedException('用户名或密码错误');
+    }
+    const passwordValid = applicant.password
+      ? await bcrypt.compare(dto.applicantPassword, applicant.password)
+      : false;
+    if (!passwordValid) {
+      throw new UnauthorizedException('用户名或密码错误');
+    }
+    if (applicant.deletedAt) {
+      throw new UnauthorizedException('该账号已注销，无法开通商家');
+    }
+    if (!applicant.isActive) {
+      throw new BadRequestException('申请账号已被禁用，暂时无法开通商家');
+    }
+    if (applicant.role === 'admin') {
+      throw new BadRequestException('管理员账号不能开通商家');
+    }
+    if (applicant.role === 'merchant') {
+      throw new BadRequestException('该账号已经是商家账号，无需重复开通');
+    }
+
+    // 2) 申请单：必须是这个账号提交的、已通过、注册码还没核销
+    const application =
+      await this.merchantApplicationsService.findApprovedUnusedByUserId(
+        applicant.id,
+      );
+    if (!application) {
+      throw new BadRequestException(
+        '没有待开通的入驻申请，或该申请已经开通商家',
+      );
+    }
+    if (!application.grantedCode) {
+      throw new BadRequestException('该申请还没有生成注册码，请联系平台管理员');
+    }
+
+    // 3) 注册码必须与该申请单上发放的一致（一次性，用完即废）
+    if (dto.registerCode.trim() !== application.grantedCode) {
+      throw new BadRequestException('注册码不正确，请核对申请记录里的商家注册码');
+    }
+
+    // 4) 新商家账号用户名自动生成（m_ 前缀 + 申请账号，冲突则追加序号）：
+    //    登录页只让申请人填注册码，不再让他现场起名 / 设密码。
+    const nextUsername = await this.generateMerchantUsername(applicant.username);
+
+    // 5) 新建独立商家账号：继承申请单里的店铺资料，原用户账号完全不动。
+    //    密码直接沿用原账号的 bcrypt 哈希（哈希可复用），申请人用原密码即可登录商家端。
+    const merchant = this.userRepository.create({
+      username: nextUsername,
+      password: applicant.password,
+      phone: applicant.phone || application.phone,
+      isActive: true,
+      role: 'merchant',
+      registerMethod: 'merchant_code',
+      nickname: application.shopName?.trim() || undefined,
+      creditCode: application.creditCode?.trim() || null,
+      businessLicense: application.businessLicense?.trim() || null,
+      storeAddress: application.shopAddress?.trim() || null,
+      bio: application.intro?.trim() || undefined,
+      // 店主不挂靠任何人（自己开店）
+      merchantId: undefined,
+      // 反向绑定：新商家账号 → 提交申请的原用户账号
+      linkedUserId: applicant.id,
+    });
+    await this.userRepository.save(merchant);
+
+    // 6) 正向绑定：原用户账号记录自己的商家账号（role 保持 'user'，可继续登录用户端）
+    applicant.linkedMerchantId = merchant.id;
+    await this.userRepository.save(applicant);
+
+    // 7) 一次性码：账号真正建好之后才核销，中途失败不会白白消耗
+    await this.merchantApplicationsService.markCodeUsed(
+      application,
+      merchant.id,
+    );
+
+    // 8) 直接返回登录态：前端开通成功后无需再输一次新账号密码
+    await this.userRepository.update(merchant.id, { lastLoginAt: new Date() });
+    return {
+      accessToken: this.jwtService.sign({
+        sub: merchant.id,
+        username: merchant.username,
+      }),
+      expiresIn: 7200,
+      user: {
+        id: merchant.id,
+        username: merchant.username,
+        avatar: merchant.avatar,
+        role: merchant.role,
+        merchantId: this.scopeMerchantId(merchant),
+        ...this.staffScope(merchant),
+      },
+    };
+  }
+
+  /**
    * 有效商家作用域：店主 = 自己的 id，员工账号 = 所属店主 id。
    * 非商家账号返回 null（前端据此判断「当前账号是否在管店」）。
    */
@@ -636,22 +752,28 @@ export class AuthService {
   }
 
   /**
-   * 专属注册码 ↔ 申请人手机号 的绑定校验。
+   * 为开通的商家生成一个不冲突的登录用户名。
    *
-   * 报错里给**脱敏**后的申请手机号（138****0000）：申请人自己一看就明白该填哪个号，
-   * 而码万一外传，捡到的人也拿不到完整号码。
+   * 商家端登录页首登时只让申请人填注册码，所以用户名由服务端生成：
+   * `m_` + 原用户账号名，若已被占用则依次追加 `_2` / `_3` …
+   * 生成后会在开通成功的提示里告诉用户，后续用它与原密码登录商家端。
    */
-  private assertApplicantPhone(
-    application: MerchantApplication,
-    phone: string,
-  ): void {
-    const expected = application.phone?.trim();
-    // 历史数据（本字段上线前的老单子）没留手机号时不堵死，放行注册
-    if (!expected) return;
-    if (phone?.trim() === expected) return;
-    throw new BadRequestException(
-      `手机号与入驻申请时填写的不一致。该注册码绑定的申请手机号为 ${this.maskPhone(expected)}，请填写一致的手机号`,
-    );
+  private async generateMerchantUsername(sourceUsername: string): Promise<string> {
+    const base = String(sourceUsername || '').trim().replace(/\s+/g, '');
+    const prefixed = base.startsWith('m_') ? base : `m_${base || 'merchant'}`;
+    const root = prefixed.slice(0, 45);
+    let candidate = root;
+    let seq = 1;
+    while (
+      await this.userRepository.findOne({
+        where: { username: candidate },
+        select: ['id'],
+      })
+    ) {
+      seq += 1;
+      candidate = `${root.slice(0, 42)}_${seq}`;
+    }
+    return candidate;
   }
 
   /** 手机号脱敏：保留前 3 位与后 4 位，中间打码 */
@@ -678,6 +800,27 @@ export class AuthService {
       throw new BadRequestException('该商家已被禁用，暂时无法加入');
     }
     return owner.merchantId ?? owner.id;
+  }
+
+  /**
+   * 生成一个未被占用的随机用户名（8 位数字编号）。
+   *
+   * 随机而非自增：自增要额外维护计数器（并发还得加锁）；8 位随机空间足够，
+   * 万一撞了就再抽一次，username 列上的 unique 索引兜底。
+   *
+   * 只在「用户没有自己填用户名」的建号入口使用（微信登录 / 手机号首次登录）；
+   * 账号密码注册、商家注册等都是用户自己填的用户名，不覆盖。
+   */
+  private async createDefaultUsername(): Promise<string> {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const username = String(randomInt(RANDOM_USERNAME_MIN, RANDOM_USERNAME_MAX));
+      const exists = await this.userRepository.findOne({
+        where: { username },
+        select: ['id'],
+      });
+      if (!exists) return username;
+    }
+    throw new ServiceUnavailableException('用户名生成失败，请稍后重试');
   }
 
   /**
@@ -765,42 +908,6 @@ export class AuthService {
     merchant.merchantCode = code;
     await this.userRepository.save(merchant);
     return ResponseWrapper.success({ merchantCode: code }, '商家码已生成');
-  }
-
-  /**
-   * 校验商家注册码
-   *
-   * 两种来源，任一命中即可：
-   *   ① 全局注册码（环境变量 MERCHANT_REGISTER_CODE）—— 所有商家共用，保持原样
-   *   ② 「入驻申请通过」时生成的专属注册码 —— 一次性，用过即废（见 merchant-applications）
-   *
-   * 环境变量仍是**总开关**：没配置就视为「商家注册未开放」，连专属码也不放行，
-   * 避免出现「配置缺失 = 无码也能注册」的漏洞。
-   *
-   * 返回值：用专属码时返回对应申请记录（供注册成功后核销），用全局码返回 null。
-   */
-  private async assertMerchantRegisterCode(
-    code?: string,
-  ): Promise<MerchantApplication | null> {
-    const expected = this.configService.get<string>('MERCHANT_REGISTER_CODE');
-    if (!expected) {
-      throw new ServiceUnavailableException(
-        '商家注册暂未开放：服务端未配置注册码',
-      );
-    }
-
-    const input = code?.trim();
-    if (input && input === expected.trim()) {
-      return null;
-    }
-
-    if (input) {
-      const application =
-        await this.merchantApplicationsService.findUsableByCode(input);
-      if (application) return application;
-    }
-
-    throw new BadRequestException('注册码不正确');
   }
 
   /**

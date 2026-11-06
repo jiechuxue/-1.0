@@ -22,12 +22,17 @@ import {
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { MerchantSetupDto } from './dto/merchant-setup.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { SmsCodeDto } from './dto/sms-code.dto';
 import { SmsLoginDto } from './dto/sms-login.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
-import { AuthUserVo, LoginResponseVo } from './vo/auth.vo';
+import {
+  AuthUserVo,
+  LoginResponseVo,
+  MerchantFirstLoginVo,
+} from './vo/auth.vo';
 import { JwtAuthGuard } from '../../common/guards';
 import { CurrentUser } from '../../common/decorators';
 
@@ -46,10 +51,16 @@ export class AuthController {
     description: '后台管理员 / 作者使用账号密码登录，成功后返回 JWT 令牌',
   })
   @ApiBody({ type: LoginDto })
-  @ApiOkResponse({ description: '登录成功', type: LoginResponseVo })
+  @ApiOkResponse({
+    description:
+      '登录成功返回 token；若该用户账号有已通过、未开通的入驻申请，则返回 firstLogin 提示（不带 token），前端据此引导开通商家',
+    type: LoginResponseVo,
+  })
   @ApiUnauthorizedResponse({ description: '账号或密码错误' })
   @ApiBadRequestResponse({ description: '入参校验失败' })
-  login(@Body() dto: LoginDto): Promise<LoginResponseVo> {
+  login(
+    @Body() dto: LoginDto,
+  ): Promise<LoginResponseVo | MerchantFirstLoginVo> {
     return this.authService.login(dto);
   }
 
@@ -98,6 +109,28 @@ export class AuthController {
   @ApiBadRequestResponse({ description: '用户名已存在或入参校验失败' })
   register(@Body() dto: RegisterDto): Promise<AuthUserVo> {
     return this.authService.register(dto);
+  }
+
+  /**
+   * 入驻申请通过后开通商家（公开）
+   *
+   * 商家端登录页在拿到 `firstLogin` 提示后调用：校验申请人账号密码与注册码，
+   * 新建一个独立的商家账号，并与原用户账号双向绑定。
+   */
+  @Post('merchant-setup')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: '首次登录开通商家',
+    description:
+      '入驻申请通过后，申请人用原用户账号登录商家端 → 登录页就地展开注册码输入框 → 校验通过后新建 role=merchant 账号并直接返回登录态。新商家用户名由服务端自动生成、密码沿用原账号密码；原用户账号保持不变（仍可登录用户端），两账号通过 linkedUserId / linkedMerchantId 双向绑定。注册码一次性，开通成功即失效。',
+  })
+  @ApiOkResponse({ description: '开通成功，返回登录态', type: LoginResponseVo })
+  @ApiBadRequestResponse({
+    description:
+      '账号状态不合适 / 没有待开通的申请 / 注册码不正确 / 商家用户名已被占用 / 入参校验失败',
+  })
+  merchantSetup(@Body() dto: MerchantSetupDto): Promise<LoginResponseVo> {
+    return this.authService.setupMerchantAccount(dto);
   }
 
   /**

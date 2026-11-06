@@ -63,3 +63,9 @@ export const generateMerchantCode = (id) => {
 export const getMerchantSummary = (id) => {
     return request.get(`/users/${id}/merchant-summary`)
 }
+
+// 某店员的经营明细（管理员可看任意店员）：最近上架商品 / 处理订单 / 处理售后。
+// 与商家端「店员管理 → 店员详情」用的是同一个接口
+export const getStaffWork = (id) => {
+    return request.get(`/users/staff/${id}/work`)
+}

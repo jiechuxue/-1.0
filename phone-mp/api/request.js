@@ -449,7 +449,7 @@ export const getDefaultMerchant = () => request({ url: '/messages/default-mercha
 
 /**
  * 提交入驻申请（需登录）：
- * { shopName 店铺名称, contactName 联系人, realName 实名, phone 手机号, category 主营类目, intro? 店铺简介 }
+ * { shopName 店铺名称, contactName 联系人, phone 手机号, category 主营类目, intro? 店铺简介 }
  * ⚠ 后端 category 是**单值字符串**，所以页面上的类目是单选，不是多选。
  */
 export const createMerchantApplication = (data) =>

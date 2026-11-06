@@ -1,39 +1,20 @@
 <script setup>
-import { ref, reactive, computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { ref, reactive } from 'vue'
 import { ElMessage } from 'element-plus'
-import { User, Lock, Phone, Shop, Key, Ticket, Warning } from '@element-plus/icons-vue'
+import { User, Lock, Phone, Shop, Ticket } from '@element-plus/icons-vue'
 import authApi from '@/api/auth'
 
-const route = useRoute()
 const formRef = ref(null)
 const loading = ref(false)
-
-/* 来自用户端「商家入驻申请通过」的链接：?code=专属注册码&phone=申请手机号
-   有 code 就把两栏预填好 —— 手机号是申请人身份的唯一锚点（用户端账号与商家端
-   账号是两套，用户名对不上），后端会校验它必须与申请时填写的一致。 */
-const applyCode = String(route.query.code || '').trim()
-const applyPhone = String(route.query.phone || '').trim()
 
 const registerForm = reactive({
   username: '',
   password: '',
   confirmPassword: '',
-  // 入驻申请链接会带申请手机号过来，直接预填
-  phone: applyPhone,
-  registerCode: applyCode,
-  // 商家码（选填）：填了就加入该商家（成为员工账号），不填就是自己开店
+  phone: '',
+  // 商家端注册页只创建店员账号：必须填写所属店铺的商家码
   merchantCode: ''
 })
-
-// 只在「当前填的注册码就是链接带过来那串」时才按「专属码开店」处理：
-// 用户手动改成别的码（如全局注册码）后，提示与限制要跟着撤销
-const usingApplyCode = computed(
-  () => Boolean(applyCode) && registerForm.registerCode.trim() === applyCode
-)
-
-// 预填到手机号时锁住输入：这是申请时留下的号码，改了后端也会拒（别让人白折腾）
-const phoneLocked = computed(() => usingApplyCode.value && Boolean(applyPhone))
 
 const validatePass2 = (rule, value, callback) => {
   if (value === '') {
@@ -61,13 +42,14 @@ const rules = {
     { required: true, message: '请输入手机号', trigger: 'blur' },
     { pattern: /^1[3-9]\d{9}$/, message: '手机号格式不正确', trigger: 'blur' }
   ],
-  registerCode: [
-    { required: true, message: '请输入商家注册码', trigger: 'blur' }
+  merchantCode: [
+    { required: true, message: '请输入所属店铺的商家码', trigger: 'blur' }
   ]
 }
 
 const handleRegister = async () => {
   if (!formRef.value) return
+
   await formRef.value.validate(async (valid) => {
     if (!valid) return
     loading.value = true
@@ -76,18 +58,11 @@ const handleRegister = async () => {
         username: registerForm.username,
         password: registerForm.password,
         phone: registerForm.phone,
-        registerCode: registerForm.registerCode,
-        // 选填：填了就加入该商家（成为员工账号）；留空则为独立商家。
-        // 用入驻专属码开店时不发这一栏（后端也会拒），免得把已隐藏字段里的残留值带上去
-        // ⚠ computed 是 ref，**在 JS 里必须 .value**（模板里才会自动解包）。
-        //    曾写成裸变量的 usedApplyCode-less 版：ref 对象恒为真，于是这里永远走到
-        //    undefined 分支 —— 商家码一次都没发出去过，填了也照样注册成店主。
-        merchantCode: usingApplyCode.value
-          ? undefined
-          : registerForm.merchantCode.trim() || undefined,
+        // 店员注册：商家码必填，注册后归属该店铺
+        merchantCode: registerForm.merchantCode.trim(),
         clientType: 'merchant'
       })
-      ElMessage.success('注册成功，请登录')
+      ElMessage.success('店员账号注册成功，请登录')
       /*
        * 跳商家端登录页，带上 redirect=/ —— 登录成功后直接回首页，不用再点一次。
        * 用整页跳转而不是 router.push：注册刚建完账号，顺手把内存里的旧登录态和
@@ -112,8 +87,8 @@ const handleRegister = async () => {
       <aside class="auth-intro">
         <span class="intro-label">商家工作台</span>
         <div class="intro-mark"><el-icon><Shop /></el-icon></div>
-        <h2>从今天开始，<br />认真经营生意。</h2>
-        <p>创建你的商家账号，<br />让每一笔订单都井然有序。</p>
+        <h2>加入店铺，<br />一起把生意做好。</h2>
+        <p>使用店铺提供的商家码，<br />注册成为店员账号。</p>
         <div class="intro-line"></div>
         <span class="intro-caption">MERA MERCHANT · 2026</span>
       </aside>
@@ -123,17 +98,8 @@ const handleRegister = async () => {
           <el-icon><Shop /></el-icon>
         </div>
         <span class="brand-kicker">MERA · MERCHANT</span>
-        <h1 class="register-title">商家注册</h1>
-        <p class="register-subtitle">创建商家账号，开启经营之旅</p>
-      </div>
-
-      <!-- 从用户端「入驻申请通过」的链接进来：说明这次开的是自己的店 -->
-      <div v-if="usingApplyCode" class="apply-notice">
-        <el-icon class="apply-notice-icon"><Warning /></el-icon>
-        <span>
-          你正在使用<strong>入驻申请专属注册码</strong>开店，手机号须与申请时填写的一致，
-          注册成功后你就是<strong>本店店主</strong>。
-        </span>
+        <h1 class="register-title">店员注册</h1>
+        <p class="register-subtitle">使用商家码加入店铺；店主账号请在登录页激活</p>
       </div>
 
       <el-form
@@ -142,6 +108,7 @@ const handleRegister = async () => {
         :rules="rules"
         size="large"
       >
+        <!-- 账号信息 -->
         <el-form-item prop="username">
           <el-input
             v-model="registerForm.username"
@@ -173,26 +140,15 @@ const handleRegister = async () => {
         <el-form-item prop="phone">
           <el-input
             v-model="registerForm.phone"
-            :placeholder="phoneLocked ? '已按入驻申请自动填入，不可修改' : '请输入手机号'"
+            placeholder="请输入手机号"
             :prefix-icon="Phone"
-            :readonly="phoneLocked"
-            :clearable="!phoneLocked"
-          />
-        </el-form-item>
-        <el-form-item prop="registerCode">
-          <el-input
-            v-model="registerForm.registerCode"
-            placeholder="请输入商家注册码（入驻申请通过的专属码也可用）"
-            :prefix-icon="Key"
             clearable
           />
         </el-form-item>
-        <!-- 用专属注册码开店时不再显示：店主不能挂靠在别人店下当员工，
-             后端也会直接拒（「无需填写店员码」） -->
-        <el-form-item v-if="!usingApplyCode" prop="merchantCode">
+        <el-form-item prop="merchantCode">
           <el-input
             v-model="registerForm.merchantCode"
-            placeholder="请输入店员码（选填，填入即加入该店铺成为员工）"
+            placeholder="请输入所属店铺的商家码"
             :prefix-icon="Ticket"
             clearable
           />
@@ -210,7 +166,7 @@ const handleRegister = async () => {
       </el-form>
 
       <div class="register-footer">
-        <span>已有商家账号？</span>
+        <span>已有账号？</span>
         <router-link to="/login" class="login-link">返回登录</router-link>
       </div>
     </div>
@@ -376,32 +332,6 @@ const handleRegister = async () => {
   font-size: calc(14px * var(--fs-scale));
   color: var(--t-3);
   margin: 0;
-}
-
-/* 专属注册码提示条（仅从入驻申请链接进来时出现） */
-.apply-notice {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin-bottom: 16px;
-  padding: 11px 13px;
-  border-radius: 12px;
-  background: var(--c-brand-50);
-  border: 1px solid var(--c-brand-200);
-  font-size: calc(12.5px * var(--fs-scale));
-  line-height: 1.7;
-  color: var(--c-ink-2);
-}
-
-.apply-notice strong {
-  color: var(--c-ink-2);
-}
-
-.apply-notice-icon {
-  flex-shrink: 0;
-  margin-top: 2px;
-  font-size: calc(15px * var(--fs-scale));
-  color: var(--c-brand);
 }
 
 .register-card :deep(.el-form-item) {

@@ -138,6 +138,23 @@ export class UsersController {
     return this.usersService.updateStaffProfile(operatorId, +id, dto);
   }
 
+  /**
+   * 店员经营明细：最近上架商品 / 处理订单 / 处理售后（仅店主）。
+   * 放在 `@Get(':id')` 之前，避免被单段 `:id` 抢先匹配。
+   */
+  @Get('staff/:id/work')
+  @ApiOperation({
+    summary: '店员经营明细（仅店主）',
+    description:
+      '返回该店员最近上架的商品、最近处理的订单与售后，以及三类业务的总数。仅店主可调用；目标不是本店店员返回 1003。',
+  })
+  getStaffWork(
+    @Param('id') id: string,
+    @CurrentUser('id') operatorId: number,
+  ) {
+    return this.usersService.getStaffWork(operatorId, +id);
+  }
+
   @Get(':id')
   @ApiOperation({
     summary: '获取用户详情',

@@ -1,5 +1,6 @@
 <script lang="js" setup>
 import { ref, reactive, computed, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
   getMerchantApplicationList,
@@ -110,6 +111,18 @@ const detailData = ref(null)
 const detailLoading = ref(false)
 /** 审核人姓名（实体只存 reviewedBy，名字要现查） */
 const reviewerName = ref('')
+/** 注册码核销账号的姓名（实体只存 codeUsedByUserId） */
+const codeUsedByName = ref('')
+
+const router = useRouter()
+
+/** 详情页 → 品牌管理：带上品牌名做关键词筛选 */
+const goBrands = () => {
+  router.push({
+    path: '/admin/brands',
+    query: { keyword: detailData.value?.brandName || '' }
+  })
+}
 
 const loadDetail = async (id, fallback = null) => {
   if (fallback) detailData.value = { ...fallback }
@@ -122,10 +135,15 @@ const loadDetail = async (id, fallback = null) => {
   } finally {
     detailLoading.value = false
   }
-  // 审核人只存了 id，补一次名字解析（查不到就由模板退回显示 ID）
+  // 审核人 / 核销账号只存了 id，补一次名字解析（查不到就由模板退回显示 ID）
   reviewerName.value = ''
-  const map = await resolveUserNames([detailData.value?.reviewedBy])
+  codeUsedByName.value = ''
+  const map = await resolveUserNames([
+    detailData.value?.reviewedBy,
+    detailData.value?.codeUsedByUserId
+  ])
   reviewerName.value = map.get(Number(detailData.value?.reviewedBy)) || ''
+  codeUsedByName.value = map.get(Number(detailData.value?.codeUsedByUserId)) || ''
 }
 
 const handleView = (row) => {
@@ -139,7 +157,11 @@ const codeUsedText = computed(() => {
   const r = detailData.value
   if (!r?.grantedCode) return ''
   if (!r.codeUsedAt) return '尚未使用'
-  const who = r.codeUsedByUserId ? `账号 #${r.codeUsedByUserId}` : '某账号'
+  const who = r.codeUsedByUserId
+    ? codeUsedByName.value
+      ? `${codeUsedByName.value}（账号 #${r.codeUsedByUserId}）`
+      : `账号 #${r.codeUsedByUserId}`
+    : '某账号'
   return `已由 ${who} 于 ${formatTime(r.codeUsedAt)} 完成注册`
 })
 
@@ -385,12 +407,16 @@ onMounted(() => {
         <!-- ① 申请信息 -->
         <div class="detail-section-title">申请信息</div>
         <el-descriptions :column="2" border class="detail-desc">
+          <el-descriptions-item label="申请单号" :span="2">
+            <span class="mono-text">{{ detailData.applicationNo || '—' }}</span>
+          </el-descriptions-item>
           <el-descriptions-item label="店铺名称" :span="2">{{ detailData.shopName || '—' }}</el-descriptions-item>
           <el-descriptions-item label="信用代码">
             <span v-if="detailData.creditCode" class="mono-text">{{ detailData.creditCode }}</span>
             <span v-else class="muted-text">未填写</span>
           </el-descriptions-item>
           <el-descriptions-item label="联系人">{{ detailData.contactName || '—' }}</el-descriptions-item>
+          <el-descriptions-item v-if="detailData.realName" label="实名">{{ detailData.realName }}</el-descriptions-item>
           <el-descriptions-item label="店铺地址" :span="2">
             <span v-if="detailData.shopAddress">{{ detailData.shopAddress }}</span>
             <span v-else class="muted-text">未填写</span>
@@ -409,13 +435,87 @@ onMounted(() => {
             />
             <span v-else class="muted-text">未上传</span>
           </el-descriptions-item>
+          <el-descriptions-item label="身份证照片" :span="2">
+            <el-image
+              v-if="detailData.idCardImage"
+              :src="detailData.idCardImage"
+              :preview-src-list="[detailData.idCardImage]"
+              fit="cover"
+              class="license-thumb"
+              preview-teleported
+            />
+            <span v-else class="muted-text">未上传</span>
+          </el-descriptions-item>
+          <el-descriptions-item label="人脸照片" :span="2">
+            <el-image
+              v-if="detailData.faceImage"
+              :src="detailData.faceImage"
+              :preview-src-list="[detailData.faceImage]"
+              fit="cover"
+              class="license-thumb"
+              preview-teleported
+            />
+            <span v-else class="muted-text">未上传</span>
+          </el-descriptions-item>
           <el-descriptions-item label="店铺简介" :span="2">
             <span v-if="detailData.intro">{{ detailData.intro }}</span>
             <span v-else class="muted-text">未填写</span>
           </el-descriptions-item>
         </el-descriptions>
 
-        <!-- ② 申请账号 -->
+        <!-- ② 品牌认证申请（选填）：材料图片可直接预览，文档给下载链接 -->
+        <template v-if="detailData.brandName">
+          <div class="detail-section-title">
+            品牌认证申请
+            <span class="muted-text section-note">审核结果同步至「品牌管理」</span>
+          </div>
+          <el-descriptions :column="2" border class="detail-desc">
+            <el-descriptions-item label="品牌名称" :span="2">{{ detailData.brandName }}</el-descriptions-item>
+            <el-descriptions-item label="品牌审核状态">
+              <el-tag
+                v-if="detailData.brandStatus"
+                size="small"
+                :type="statusTag(detailData.brandStatus)"
+              >
+                {{ statusLabel(detailData.brandStatus) }}
+              </el-tag>
+              <span v-else class="muted-text">跟随本申请审核</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="品牌记录">
+              <el-link
+                v-if="detailData.brandId"
+                type="primary"
+                :underline="false"
+                @click="goBrands"
+              >
+                查看品牌管理 #{{ detailData.brandId }}
+              </el-link>
+              <span v-else class="muted-text">未生成</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="认证材料" :span="2">
+              <el-image
+                v-if="detailData.brandAuthFile && detailData.brandAuthFileType === 'image'"
+                :src="detailData.brandAuthFile"
+                :preview-src-list="[detailData.brandAuthFile]"
+                fit="cover"
+                class="license-thumb"
+                preview-teleported
+              />
+              <el-link
+                v-else-if="detailData.brandAuthFile"
+                type="primary"
+                :href="detailData.brandAuthFile"
+                target="_blank"
+                rel="noopener"
+              >
+                查看 / 下载材料
+              </el-link>
+              <span v-else class="muted-text">未上传</span>
+            </el-descriptions-item>
+          </el-descriptions>
+        </template>
+
+        <!-- ③ 申请账号 -->
         <div class="detail-section-title">申请账号</div>
         <el-descriptions :column="2" border class="detail-desc">
           <el-descriptions-item label="申请人">
@@ -443,7 +543,7 @@ onMounted(() => {
               </el-button>
             </div>
             <p class="code-hint">
-              一次性专属码：申请人在商家端注册页的「商家注册码」栏填入它即可开店，注册成功后自动失效。
+              一次性专属码：申请人在商家端登录页用提交申请时的账号登录，系统识别到申请后只需填入该码即可开通商家账号，开通后自动失效。
             </p>
             <p class="code-used" :class="{ 'is-used': !!detailData.codeUsedAt }">{{ codeUsedText }}</p>
           </div>
@@ -465,6 +565,7 @@ onMounted(() => {
             <span v-if="detailData.reviewRemark">{{ detailData.reviewRemark }}</span>
             <span v-else class="muted-text">{{ detailData.status === 'pending' ? '尚未审核' : '无' }}</span>
           </el-descriptions-item>
+          <el-descriptions-item label="最后更新">{{ formatTime(detailData.updatedAt) }}</el-descriptions-item>
         </el-descriptions>
 
         <!-- ⑤ 申请进度 -->
@@ -483,8 +584,8 @@ onMounted(() => {
         <div v-if="detailData.status === 'pending'" class="review-tip">
           <el-icon class="review-icon"><InfoFilled /></el-icon>
           <div>
-            <p class="review-main">通过后系统会自动生成专属商家注册码，申请人凭码到商家端完成注册。</p>
-            <p class="review-sub">审核不影响申请人的现有账号，也不会自动创建商家账号。</p>
+            <p class="review-main">通过后系统会自动生成专属商家注册码，申请人凭码到商家端登录页完成开通。</p>
+            <p class="review-sub">开通时会新建独立商家账号并与原用户账号绑定，原账号仍可正常登录用户端。</p>
           </div>
         </div>
       </div>
@@ -678,6 +779,12 @@ onMounted(() => {
   margin: 18px 0 12px;
   padding-left: 10px;
   border-left: 3px solid #409eff;
+}
+
+.section-note {
+  margin-left: 10px;
+  font-size: var(--app-fs-xs);
+  font-weight: 400;
 }
 
 .detail-desc :deep(.el-descriptions__label) {

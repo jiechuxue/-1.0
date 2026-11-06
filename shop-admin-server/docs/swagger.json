@@ -39,7 +39,7 @@
         },
         "responses": {
           "200": {
-            "description": "登录成功",
+            "description": "登录成功返回 token；若该用户账号有已通过、未开通的入驻申请，则返回 firstLogin 提示（不带 token），前端据此引导开通商家",
             "content": {
               "application/json": {
                 "schema": {
@@ -145,6 +145,42 @@
           }
         },
         "summary": "注册账号",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/auth/merchant-setup": {
+      "post": {
+        "description": "入驻申请通过后，申请人用原用户账号登录商家端 → 登录页就地展开注册码输入框 → 校验通过后新建 role=merchant 账号并直接返回登录态。新商家用户名由服务端自动生成、密码沿用原账号密码；原用户账号保持不变（仍可登录用户端），两账号通过 linkedUserId / linkedMerchantId 双向绑定。注册码一次性，开通成功即失效。",
+        "operationId": "AuthController_merchantSetup",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MerchantSetupDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "开通成功，返回登录态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponseVo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "账号状态不合适 / 没有待开通的申请 / 注册码不正确 / 商家用户名已被占用 / 入参校验失败"
+          }
+        },
+        "summary": "首次登录开通商家",
         "tags": [
           "Auth"
         ]
@@ -603,6 +639,137 @@
         "summary": "审核入驻申请（仅管理员）",
         "tags": [
           "MerchantApplications"
+        ]
+      }
+    },
+    "/api/brands": {
+      "get": {
+        "description": "返回已审核通过的品牌字典供商家选择；若带登录态，额外带回该用户自己待审核的品牌",
+        "operationId": "BrandsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Brand"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "品牌列表（公开）",
+        "tags": [
+          "Brands"
+        ]
+      },
+      "post": {
+        "operationId": "BrandsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBrandDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Brand"
+                }
+              }
+            }
+          }
+        },
+        "summary": "提交新品牌",
+        "tags": [
+          "Brands"
+        ]
+      }
+    },
+    "/api/brands/all": {
+      "get": {
+        "operationId": "BrandsController_listAll",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Brand"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "管理端品牌审核列表",
+        "tags": [
+          "Brands"
+        ]
+      }
+    },
+    "/api/brands/{id}/status": {
+      "patch": {
+        "operationId": "BrandsController_review",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBrandStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Brand"
+                }
+              }
+            }
+          }
+        },
+        "summary": "审核品牌（通过/驳回）",
+        "tags": [
+          "Brands"
         ]
       }
     },
@@ -1865,6 +2032,38 @@
           }
         },
         "summary": "编辑店员资料（仅店主）",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/users/staff/{id}/work": {
+      "get": {
+        "description": "返回该店员最近上架的商品、最近处理的订单与售后，以及三类业务的总数。仅店主可调用；目标不是本店店员返回 1003。",
+        "operationId": "UsersController_getStaffWork",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "summary": "店员经营明细（仅店主）",
         "tags": [
           "Users"
         ]
@@ -3230,137 +3429,6 @@
         "summary": "上架/下架商品",
         "tags": [
           "Products"
-        ]
-      }
-    },
-    "/api/brands": {
-      "get": {
-        "description": "返回已审核通过的品牌字典供商家选择；若带登录态，额外带回该用户自己待审核的品牌",
-        "operationId": "BrandsController_list",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Brand"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "summary": "品牌列表（公开）",
-        "tags": [
-          "Brands"
-        ]
-      },
-      "post": {
-        "operationId": "BrandsController_create",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateBrandDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Brand"
-                }
-              }
-            }
-          }
-        },
-        "summary": "提交新品牌",
-        "tags": [
-          "Brands"
-        ]
-      }
-    },
-    "/api/brands/all": {
-      "get": {
-        "operationId": "BrandsController_listAll",
-        "parameters": [
-          {
-            "name": "status",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Brand"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "summary": "管理端品牌审核列表",
-        "tags": [
-          "Brands"
-        ]
-      }
-    },
-    "/api/brands/{id}/status": {
-      "patch": {
-        "operationId": "BrandsController_review",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateBrandStatusDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Brand"
-                }
-              }
-            }
-          }
-        },
-        "summary": "审核品牌（通过/驳回）",
-        "tags": [
-          "Brands"
         ]
       }
     },
@@ -6256,16 +6324,10 @@
             "description": "手机号（必填）",
             "example": "13800138000"
           },
-          "registerCode": {
-            "type": "string",
-            "maxLength": 64,
-            "description": "商家注册码。仅 clientType=merchant（商家端注册）时必填，其他端无需提供。两种来源都认：① 全局注册码；② 入驻申请审核通过后发放的专属码 —— 用专属码注册时手机号**必须与申请时填写的一致**，注册出的账号即该申请的店主",
-            "example": "MERA2026"
-          },
           "merchantCode": {
             "type": "string",
             "maxLength": 32,
-            "description": "商家码（**选填**）。仅 clientType=merchant 时有效：填入某商家的商家码，注册出的账号就归属该商家、成为**员工账号**（merchantId 指向所属店主）；不填则为独立商家（自己开店，即店主）。注意：用「入驻申请专属注册码」开店时**不能**填这一栏。与必填的 registerCode 是两个不同的码",
+            "description": "商家码（clientType=merchant 时**必填**）。商家端注册页只创建店员账号：填入所属店铺的商家码后，注册出的账号即该店铺的员工（merchantId 指向店主）。店主账号由「入驻申请通过 + 商家端登录页激活」产生，不在注册页创建",
             "example": "8F3K2M9Q"
           },
           "clientType": {
@@ -6284,6 +6346,36 @@
           "username",
           "password",
           "phone"
+        ]
+      },
+      "MerchantSetupDto": {
+        "type": "object",
+        "properties": {
+          "applicantUsername": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 64,
+            "description": "提交入驻申请的用户账号（用户名或邮箱）",
+            "example": "user01"
+          },
+          "applicantPassword": {
+            "type": "string",
+            "minLength": 6,
+            "maxLength": 32,
+            "description": "提交入驻申请的用户账号密码",
+            "example": "123456"
+          },
+          "registerCode": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "入驻申请审核通过后发放的专属注册码",
+            "example": "MA20261106ABC123"
+          }
+        },
+        "required": [
+          "applicantUsername",
+          "applicantPassword",
+          "registerCode"
         ]
       },
       "ResetPasswordDto": {
@@ -6531,6 +6623,18 @@
             "description": "营业执照图片地址（上传后返回的完整 URL）",
             "example": "http://127.0.0.1:3000/uploads/license-01.jpg"
           },
+          "idCardImage": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "身份证照片地址（上传后返回的完整 URL）",
+            "example": "http://127.0.0.1:3000/uploads/idcard-01.jpg"
+          },
+          "faceImage": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "人脸照片地址（本人自拍 / 手持身份证，上传后返回的完整 URL）",
+            "example": "http://127.0.0.1:3000/uploads/face-01.jpg"
+          },
           "phone": {
             "type": "string",
             "pattern": "^1[3-9]\\d{9}$",
@@ -6547,6 +6651,27 @@
             "type": "string",
             "maxLength": 200,
             "description": "店铺简介 / 经营说明（选填）"
+          },
+          "brandName": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "品牌认证申请：品牌名称（选填）。填了就必须同时上传认证材料（brandAuthFile）",
+            "example": "星河"
+          },
+          "brandAuthFile": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "品牌认证材料地址（图片或文档，上传后返回的完整 URL）",
+            "example": "http://127.0.0.1:3000/uploads/brand-auth.pdf"
+          },
+          "brandAuthFileType": {
+            "type": "string",
+            "enum": [
+              "image",
+              "document"
+            ],
+            "description": "品牌认证材料类型：image=图片 / document=文档",
+            "example": "document"
           }
         },
         "required": [
@@ -6576,6 +6701,108 @@
         },
         "required": [
           "action"
+        ]
+      },
+      "Brand": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "authImage": {
+            "type": "string",
+            "nullable": true,
+            "description": "品牌授权书图片地址（选填，部分平台要求提供才展示/上架品牌商品）。\n相对路径 /uploads/xxx，走商品上传通道。"
+          },
+          "authFile": {
+            "type": "string",
+            "nullable": true,
+            "description": "品牌认证材料（图片或文档都行，存上传接口返回的完整 URL）。\n来源：商家入驻申请里勾选了「品牌认证申请」并上传的授权书 / 商标证书等。\n与上面的 authImage 并存：老数据用 authImage（只支持图片），新流程写 authFile。"
+          },
+          "authFileType": {
+            "type": "string",
+            "nullable": true,
+            "description": "材料类型：image=图片（可直接预览）/ document=文档（下载后查看）"
+          },
+          "applicationId": {
+            "type": "number",
+            "nullable": true,
+            "description": "来源入驻申请 id（merchant_applications.id）。\n非空 = 这条品牌记录是随入驻申请一起提交的，入驻申请审核通过 / 驳回时品牌同步变状态；\nnull = 商家在品牌选择页自主提交（沿用原来的单独审核流程）。"
+          },
+          "status": {
+            "type": "string",
+            "description": "审核状态：pending=待审核（商家新增）、approved=通过（可被选择）、rejected=驳回。"
+          },
+          "createdBy": {
+            "type": "number",
+            "nullable": true,
+            "description": "提交该品牌的用户 id（商家）"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "authImage",
+          "authFile",
+          "authFileType",
+          "applicationId",
+          "status",
+          "createdBy",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CreateBrandDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "品牌名",
+            "maxLength": 100,
+            "example": "小米"
+          },
+          "authImage": {
+            "type": "string",
+            "description": "品牌授权图地址（选填，先 /products/upload/image 拿 URL）",
+            "maxLength": 500,
+            "example": "/uploads/1783402082752-88888888.jpg"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "UpdateBrandStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "审核结论",
+            "enum": [
+              "approved",
+              "rejected"
+            ],
+            "example": "approved"
+          },
+          "remark": {
+            "type": "string",
+            "description": "驳回理由（品牌来自入驻申请时同步展示给申请人）",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "status"
         ]
       },
       "CreateMessageDto": {
@@ -7452,85 +7679,6 @@
         "type": "object",
         "properties": {}
       },
-      "Brand": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "number"
-          },
-          "name": {
-            "type": "string"
-          },
-          "authImage": {
-            "type": "string",
-            "nullable": true,
-            "description": "品牌授权书图片地址（选填，部分平台要求提供才展示/上架品牌商品）。\n相对路径 /uploads/xxx，走商品上传通道。"
-          },
-          "status": {
-            "type": "string",
-            "description": "审核状态：pending=待审核（商家新增）、approved=通过（可被选择）、rejected=驳回。"
-          },
-          "createdBy": {
-            "type": "number",
-            "nullable": true,
-            "description": "提交该品牌的用户 id（商家）"
-          },
-          "createdAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "updatedAt": {
-            "format": "date-time",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "authImage",
-          "status",
-          "createdBy",
-          "createdAt",
-          "updatedAt"
-        ]
-      },
-      "CreateBrandDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "品牌名",
-            "maxLength": 100,
-            "example": "小米"
-          },
-          "authImage": {
-            "type": "string",
-            "description": "品牌授权图地址（选填，先 /products/upload/image 拿 URL）",
-            "maxLength": 500,
-            "example": "/uploads/1783402082752-88888888.jpg"
-          }
-        },
-        "required": [
-          "name"
-        ]
-      },
-      "UpdateBrandStatusDto": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string",
-            "description": "审核结论",
-            "enum": [
-              "approved",
-              "rejected"
-            ],
-            "example": "approved"
-          }
-        },
-        "required": [
-          "status"
-        ]
-      },
       "CreateCategoryDto": {
         "type": "object",
         "properties": {
@@ -8213,6 +8361,16 @@
               "type": "number",
               "minimum": 1
             }
+          },
+          "hiddenProductIds": {
+            "description": "在 productIds 中被单独隐藏的商品（管理端列表里逐行「显示 / 隐藏」）。\n只影响首页展示，不影响 productIds 本身，便于随时重新显示。",
+            "uniqueItems": true,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
           }
         },
         "required": [
@@ -8227,6 +8385,16 @@
             "type": "boolean"
           },
           "productIds": {
+            "uniqueItems": true,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
+          },
+          "hiddenProductIds": {
+            "description": "在 productIds 中被单独隐藏的商品（管理端列表里逐行「显示 / 隐藏」）。\n只影响首页展示，不影响 productIds 本身，便于随时重新显示。",
             "uniqueItems": true,
             "maxItems": 200,
             "type": "array",
@@ -8323,6 +8491,11 @@
           },
           "alt": {
             "type": "string",
+            "maxLength": 200
+          },
+          "remark": {
+            "type": "string",
+            "description": "管理端备注，仅后台可见，不参与用户端渲染",
             "maxLength": 200
           },
           "sort": {

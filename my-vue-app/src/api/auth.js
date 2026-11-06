@@ -9,6 +9,11 @@ export default {
   register(data) {
     return request.post('/auth/register', data)
   },
+  // 入驻申请通过后开通商家：校验申请人账号密码 + 注册码，
+  // 新建独立商家账号并与原用户账号双向绑定（原账号仍可登录用户端）
+  merchantSetup(data) {
+    return request.post('/auth/merchant-setup', data)
+  },
   // 当前登录账号资料。商家端用它判断账号是否被封禁：
   // 封禁 = isActive:false，且会带上 banReason / bannedAt（Token 里不带这些状态，
   // 所以「已被封禁但还登着」的商家只能靠这个接口发现）

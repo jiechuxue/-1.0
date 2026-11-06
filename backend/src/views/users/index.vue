@@ -12,10 +12,12 @@ import {
   unbanMerchant,
   resetUserPassword,
   generateMerchantCode,
-  getMerchantSummary
+  getMerchantSummary,
+  getStaffWork
 } from '@/api/user'
 import authApi from '@/api/auth'
 import { getProductList } from '@/api/product'
+import { getAddressList } from '@/api/address'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Plus, Edit, Delete, Refresh, Unlock, Lock, View } from '@element-plus/icons-vue'
 import { formatTime, formatDate } from '@/utils/format'
@@ -84,6 +86,12 @@ const form = reactive({
   nickname: '',
   phone: '',
   email: '',
+  gender: '',
+  birthday: '',
+  province: '',
+  city: '',
+  district: '',
+  bio: '',
   role: 'user',
   password: '',
   // 只用来判断「编辑的这个商家是不是店员」：员工账号的 nickname 是自己的名字，
@@ -197,6 +205,12 @@ const resetForm = () => {
   form.nickname = ''
   form.phone = ''
   form.email = ''
+  form.gender = ''
+  form.birthday = ''
+  form.province = ''
+  form.city = ''
+  form.district = ''
+  form.bio = ''
   // 新增时默认建「当前列表这一类」的账号，省得建完发现它不在眼皮底下
   form.role = currentRole.value
   form.password = ''
@@ -234,6 +248,13 @@ const fillEditForm = (row) => {
   form.nickname = row.nickname
   form.phone = row.phone
   form.email = row.email
+  form.gender = row.gender || ''
+  // 后端可能返回 ISO 时间串，日期选择器只认 YYYY-MM-DD
+  form.birthday = row.birthday ? String(row.birthday).slice(0, 10) : ''
+  form.province = row.province || ''
+  form.city = row.city || ''
+  form.district = row.district || ''
+  form.bio = row.bio || ''
   form.role = row.role
   form.password = ''
   // 店员（merchantId 有值）：昵称填的是本人名字，表单那格叫「名称」
@@ -295,11 +316,19 @@ const handleSave = () => {
     if (!valid) return
     submitting.value = true
     try {
+      // 空值统一转 null：后端 province/city/district 带 @IsNotEmpty，传空串会被拒；
+      // gender 只允许 male / female，清空同样得传 null 才表示「未设置」
       const payload = {
         username: form.username,
         nickname: form.nickname,
         phone: form.phone,
-        email: form.email
+        email: form.email,
+        gender: form.gender || null,
+        birthday: form.birthday || null,
+        province: form.province.trim() || null,
+        city: form.city.trim() || null,
+        district: form.district.trim() || null,
+        bio: form.bio
       }
       if (dialogType.value === 'add') {
         // 角色和初始密码都只在新增时提交；编辑不带这两个字段（后端也不会改）
@@ -349,11 +378,69 @@ const detailLoading = ref(false)
 const merchantSummary = ref(null)
 const merchantLoading = ref(false)
 
+// 管理端补看「某个店员干了什么」：员工行上的业务量 + 经营明细弹窗
+const staffWorkVisible = ref(false)
+const staffWorkLoading = ref(false)
+const staffWorkRow = ref(null)
+const staffWork = ref({ products: [], orders: [], aftersales: [] })
+
+// 收货地址：普通用户/管理员才展示，商家详情看的是店铺资料
+const userAddresses = ref([])
+const addressesLoading = ref(false)
+
+// 脱敏规则：姓名留首字，手机留前 3 后 4，详细地址只留前 6 个字
+const maskName = (v) => {
+  const s = String(v || '').trim()
+  if (!s) return '—'
+  return s.length <= 1 ? s : `${s[0]}${'*'.repeat(Math.min(s.length - 1, 4))}`
+}
+
+const maskPhone = (v) => {
+  const s = String(v || '').trim()
+  if (!s) return '—'
+  if (s.length >= 7) return `${s.slice(0, 3)}****${s.slice(-4)}`
+  return '*'.repeat(s.length)
+}
+
+const maskDetailAddress = (v) => {
+  const s = String(v || '').trim()
+  if (!s) return '—'
+  return s.length <= 6 ? `${s.slice(0, 1)}****` : `${s.slice(0, 6)}****`
+}
+
+const addressRegion = (row) =>
+  [row.province, row.city, row.district].filter(Boolean).join(' ') || '—'
+
+// 地址是分页接口，按 userId 逐页取全（正常账号不会超过几页，最多兜底 10 页）
+const loadAddresses = async (userId) => {
+  userAddresses.value = []
+  if (!userId) return
+  addressesLoading.value = true
+  try {
+    const all = []
+    let page = 1
+    while (page <= 10) {
+      const res = await getAddressList({ userId, page, pageSize: 100 })
+      const list = Array.isArray(res?.list) ? res.list : []
+      all.push(...list)
+      const total = Number(res?.total ?? all.length)
+      if (!list.length || all.length >= total) break
+      page += 1
+    }
+    userAddresses.value = all
+  } catch (e) {
+    userAddresses.value = []
+  } finally {
+    addressesLoading.value = false
+  }
+}
+
 // 拉详情：fallback 是列表行（先渲染），再以后端详情补全；商家再补一份聚合数据
 const loadDetail = async (id, fallback = null) => {
   if (fallback) detailData.value = { ...fallback }
   // 换一个人看详情时先把上一家的商家数据清掉，否则会闪一下别人的店铺名和数字
   merchantSummary.value = null
+  userAddresses.value = []
   detailLoading.value = true
   try {
     const res = await getUserInfo(id)
@@ -367,6 +454,7 @@ const loadDetail = async (id, fallback = null) => {
   // 商家还要一份聚合数据（店铺资料 / 经营数据 / 员工 / 入驻来源）。
   // 失败只让商家区块空着，不影响基本资料展示
   if (detailData.value.role !== 'merchant') {
+    loadAddresses(id)
     merchantLoading.value = false
     return
   }
@@ -383,9 +471,55 @@ const loadDetail = async (id, fallback = null) => {
   }
 }
 
+// 店员经营明细：口径与商家端一致（商品 createdBy，订单/售后 processedBy）
+const PRODUCT_STATUS_TEXT = { on: '上架', off: '下架' }
+const AFTERSALE_TYPE_TEXT = {
+  refund: '仅退款',
+  return: '退货退款',
+  exchange: '换货'
+}
+const AFTERSALE_STATUS_TEXT = {
+  pending: '待处理',
+  processing: '处理中',
+  completed: '已完成',
+  rejected: '已拒绝',
+  closed: '已关闭'
+}
+const AFTERSALE_STATUS_TAG = {
+  pending: 'warning',
+  processing: 'primary',
+  completed: 'success',
+  rejected: 'danger',
+  closed: 'info'
+}
+const productStatusText = (s) => PRODUCT_STATUS_TEXT[s] || s || '—'
+const aftersaleTypeText = (t) => AFTERSALE_TYPE_TEXT[t] || t || '—'
+const aftersaleStatusText = (s) => AFTERSALE_STATUS_TEXT[s] || s || '—'
+const aftersaleStatusTag = (s) => AFTERSALE_STATUS_TAG[s] || 'info'
+
+const openStaffWork = async (row) => {
+  staffWorkRow.value = row
+  staffWork.value = { products: [], orders: [], aftersales: [] }
+  staffWorkVisible.value = true
+  staffWorkLoading.value = true
+  try {
+    const res = await getStaffWork(row.id)
+    staffWork.value = {
+      products: res?.products || [],
+      orders: res?.orders || [],
+      aftersales: res?.aftersales || []
+    }
+  } catch (e) {
+    // 拦截器已提示
+  } finally {
+    staffWorkLoading.value = false
+  }
+}
+
 const handleView = (row) => {
   detailData.value = { ...row }
   merchantSummary.value = null
+  merchantTab.value = 'base'
   openPanel('detail', { id: row.id })
   loadDetail(row.id, row)
 }
@@ -431,9 +565,34 @@ const handleEditFromDetail = () => {
 // ===== 商家详情专属区块（仅 role=merchant 渲染，数据来自 merchant-summary）=====
 const isMerchantDetail = computed(() => detailData.value.role === 'merchant')
 
+// 商家详情的当前 tab：默认「基本信息」；换一家店时回到第一页，
+// 免得打开另一家店还停在上一次的「商家码与入驻」页
+const merchantTab = ref('base')
+
 // 聚合数据未回来 / 拉取失败时统一走 null，模板里用 v-if="mch" 判空，
 // 免得半路 undefined 把整块渲染打断
 const mch = computed(() => merchantSummary.value || null)
+
+// ===== 商家联系人资料 =====
+// 优先取入驻申请里填的联系人 / 联系电话 / 店铺地址；没有申请单（全局注册码开店）
+// 时回退到店主账号资料，保证任何商家都能看到一组可用的联系方式。
+const contactPerson = computed(
+  () =>
+    mch.value?.application?.contactName ||
+    mch.value?.owner?.name ||
+    detailData.value.nickname ||
+    ''
+)
+const contactPhone = computed(
+  () =>
+    mch.value?.application?.phone ||
+    mch.value?.shop?.phone ||
+    detailData.value.phone ||
+    ''
+)
+const contactAddress = computed(
+  () => mch.value?.application?.shopAddress || mch.value?.location?.text || ''
+)
 
 // ===== 店员「功能权限」（详情里的只读展示）=====
 // 只有**员工账号**这一档有东西可看：店主天然全权限，普通用户 / 管理员不参与这套授权。
@@ -1163,29 +1322,31 @@ onUnmounted(() => {
              （「删除」被挤到第二行，像主操作，容易误点）—— 实测需要 300px -->
         <el-table-column
           label="操作"
-          :width="currentRole === 'merchant' ? 300 : 220"
+          :width="currentRole === 'merchant' ? 320 : 250"
           align="center"
           fixed="right"
         >
           <template #default="{ row }">
-            <el-button type="primary" link :icon="View" @click="handleView(row)">详情</el-button>
-            <el-button type="primary" link :icon="Edit" @click="handleEdit(row)">编辑</el-button>
-            <!-- 封禁 / 解封：只有管理员在商家列表看得到（普通用户、管理员列表都没有入口） -->
-            <el-button
-              v-if="canBan && row.isActive"
-              type="warning"
-              link
-              :icon="Lock"
-              @click="openBanDialog(row)"
-            >封禁</el-button>
-            <el-button
-              v-else-if="canBan"
-              type="success"
-              link
-              :icon="Unlock"
-              @click="handleUnban(row)"
-            >解封</el-button>
-            <el-button type="danger" link :icon="Delete" @click="handleDelete(row)">删除</el-button>
+            <div class="ops-actions">
+              <el-button type="primary" link :icon="View" @click="handleView(row)">详情</el-button>
+              <el-button type="primary" link :icon="Edit" @click="handleEdit(row)">编辑</el-button>
+              <!-- 封禁 / 解封：只有管理员在商家列表看得到（普通用户、管理员列表都没有入口） -->
+              <el-button
+                v-if="canBan && row.isActive"
+                type="warning"
+                link
+                :icon="Lock"
+                @click="openBanDialog(row)"
+              >封禁</el-button>
+              <el-button
+                v-else-if="canBan"
+                type="success"
+                link
+                :icon="Unlock"
+                @click="handleUnban(row)"
+              >解封</el-button>
+              <el-button type="danger" link :icon="Delete" @click="handleDelete(row)">删除</el-button>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -1243,6 +1404,39 @@ onUnmounted(() => {
         </el-form-item>
         <el-form-item label="邮箱" prop="email">
           <el-input v-model="form.email" placeholder="请输入邮箱" />
+        </el-form-item>
+        <!-- 资料字段与详情页「联系方式与资料」对齐，编辑时可补全 -->
+        <el-form-item label="性别">
+          <el-select v-model="form.gender" placeholder="未设置" clearable style="width: 100%">
+            <el-option label="男" value="male" />
+            <el-option label="女" value="female" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="生日">
+          <el-date-picker
+            v-model="form.birthday"
+            type="date"
+            placeholder="选择生日"
+            value-format="YYYY-MM-DD"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="所在地区">
+          <div class="region-row">
+            <el-input v-model="form.province" placeholder="省份" />
+            <el-input v-model="form.city" placeholder="城市" />
+            <el-input v-model="form.district" placeholder="区县" />
+          </div>
+        </el-form-item>
+        <el-form-item label="个人简介">
+          <el-input
+            v-model="form.bio"
+            type="textarea"
+            :rows="3"
+            maxlength="500"
+            show-word-limit
+            placeholder="选填，最多 500 字"
+          />
         </el-form-item>
         <p class="section-title">{{ dialogType === 'add' ? '账号设置' : '密码' }}</p>
         <!-- 角色只在新增时可选：编辑态改角色会让这条从当前列表里消失，
@@ -1345,10 +1539,104 @@ onUnmounted(() => {
 
         <!-- ===== 商家专属区块（仅 role=merchant）=====
              数据来自 /users/:id/merchant-summary 这一个聚合接口（店铺资料 / 经营数据 /
-             员工 / 商家码 / 入驻来源）。与上面的基本资料并行加载，失败只让这里空着 -->
+             员工 / 商家码 / 入驻来源）。与上面的基本资料并行加载，失败只让对应 tab 空着。
+             账号资料与店铺经营信息分 tab 展示，信息再多也不用一屏滚到底 -->
         <template v-if="isMerchantDetail">
-          <div v-loading="merchantLoading" class="mch-block">
-            <p class="detail-section-title">店铺资料</p>
+          <el-tabs v-model="merchantTab" class="mch-tabs">
+            <!-- 基本信息：账号本身的资料，与店铺经营信息分开 -->
+            <el-tab-pane label="基本信息" name="base">
+              <div class="mch-pane">
+                <p class="detail-section-title">账号信息</p>
+                <el-descriptions :column="descCol" border class="detail-desc">
+                  <el-descriptions-item label="用户名">{{ dash(detailData.username) }}</el-descriptions-item>
+                  <!-- 与编辑表单同口径：商家这一格叫「店铺名」，店员是自己的「名称」 -->
+                  <el-descriptions-item :label="detailNameLabel">
+                    {{ dash(detailData.nickname) }}
+                  </el-descriptions-item>
+                  <el-descriptions-item label="角色">
+                    <el-tag
+                      :type="
+                        detailData.role === 'merchant'
+                          ? shopRoleTagType(detailData)
+                          : userRoleTagType(detailData.role)
+                      "
+                      effect="light"
+                      size="small"
+                    >
+                      {{ detailRoleText }}
+                    </el-tag>
+                  </el-descriptions-item>
+                  <el-descriptions-item label="注册方式">
+                    <el-tag :type="registerMethodTag(detailData.registerMethod)" effect="plain" size="small">
+                      {{ registerMethodText(detailData.registerMethod) }}
+                    </el-tag>
+                  </el-descriptions-item>
+                  <el-descriptions-item label="账号状态">
+                    <el-tag
+                      :type="detailData.isActive ? 'success' : 'danger'"
+                      effect="plain"
+                      size="small"
+                    >
+                      {{ detailStatusText }}
+                    </el-tag>
+                  </el-descriptions-item>
+                  <el-descriptions-item label="积分">{{ dash(detailData.points) }}</el-descriptions-item>
+                  <!-- 商家账号的 merchantId 指向的是**所属店铺的店主**；只显示一个编号
+                       看不出是谁，所以补上店铺名，编号降级成括号里的次要信息 -->
+                  <el-descriptions-item :label="detailData.role === 'merchant' ? '所属店铺' : '所属商家'">
+                    <span v-if="detailData.merchantId">
+                      {{ detailOwnerName }}
+                      <span class="muted-text">（ID {{ detailData.merchantId }}）</span>
+                    </span>
+                    <span v-else class="muted-text">—</span>
+                  </el-descriptions-item>
+                </el-descriptions>
+
+                <p class="detail-section-title">联系方式与资料</p>
+                <el-descriptions :column="descCol" border class="detail-desc">
+                  <el-descriptions-item label="手机号">{{ dash(detailData.phone) }}</el-descriptions-item>
+                  <el-descriptions-item label="邮箱">{{ dash(detailData.email) }}</el-descriptions-item>
+                  <el-descriptions-item label="性别">{{ genderText(detailData.gender) }}</el-descriptions-item>
+                  <el-descriptions-item label="生日">{{ formatDate(detailData.birthday) }}</el-descriptions-item>
+                  <el-descriptions-item label="所在地区" :span="descCol">
+                    {{ regionText(detailData) }}
+                  </el-descriptions-item>
+                  <el-descriptions-item label="个人简介" :span="descCol">
+                    <span :class="{ 'muted-text': !detailData.bio }">{{ dash(detailData.bio) }}</span>
+                  </el-descriptions-item>
+                </el-descriptions>
+
+                <p class="detail-section-title">联系人资料</p>
+                <el-descriptions :column="descCol" border class="detail-desc" v-loading="merchantLoading">
+                  <el-descriptions-item label="联系人">{{ dash(contactPerson) }}</el-descriptions-item>
+                  <el-descriptions-item label="联系电话">{{ dash(contactPhone) }}</el-descriptions-item>
+                  <el-descriptions-item label="联系邮箱">{{ dash(detailData.email) }}</el-descriptions-item>
+                  <el-descriptions-item label="联系地址" :span="descCol">
+                    {{ dash(contactAddress) }}
+                  </el-descriptions-item>
+                </el-descriptions>
+                <p class="contact-tip">
+                  优先展示入驻申请里填写的联系人资料；没有入驻申请时，回退到店主账号的名称、手机号与店铺地址。
+                </p>
+
+                <p class="detail-section-title">时间记录</p>
+                <el-descriptions :column="descCol" border class="detail-desc">
+                  <el-descriptions-item label="注册时间">
+                    {{ formatTime(detailData.createdAt) }}
+                  </el-descriptions-item>
+                  <el-descriptions-item label="最近登录">
+                    {{ formatTime(detailData.lastLoginAt) }}
+                  </el-descriptions-item>
+                  <el-descriptions-item label="资料更新" :span="descCol">
+                    {{ formatTime(detailData.updatedAt) }}
+                  </el-descriptions-item>
+                </el-descriptions>
+              </div>
+            </el-tab-pane>
+
+            <el-tab-pane label="店铺资料" name="shop">
+              <div v-loading="merchantLoading" class="mch-pane">
+                <p class="detail-section-title">店铺资料</p>
             <div v-if="mch" class="shop-card">
               <el-avatar :size="52" :src="mch.shop?.avatar" class="shop-avatar">
                 {{ (mch.shop?.name || '店').charAt(0) }}
@@ -1430,7 +1718,12 @@ onUnmounted(() => {
               :shop-name="mch.shop?.name || ''"
             />
 
-            <p class="detail-section-title">经营数据</p>
+              </div>
+            </el-tab-pane>
+
+            <el-tab-pane label="经营数据" name="stats">
+              <div v-loading="merchantLoading" class="mch-pane">
+                <p class="detail-section-title">经营数据</p>
             <template v-if="mch">
               <div class="stat-grid">
                 <div class="stat-card">
@@ -1464,7 +1757,12 @@ onUnmounted(() => {
               </p>
             </template>
 
-            <p class="detail-section-title">员工账号</p>
+              </div>
+            </el-tab-pane>
+
+            <el-tab-pane label="员工与权限" name="staff">
+              <div v-loading="merchantLoading" class="mch-pane">
+                <p class="detail-section-title">员工账号</p>
             <template v-if="mch">
               <div v-if="mch.employees.total" class="staff-list">
                 <div v-for="e in mch.employees.list" :key="e.id" class="staff-row">
@@ -1474,6 +1772,10 @@ onUnmounted(() => {
                   <el-tag :type="e.isActive ? 'success' : 'danger'" effect="plain" size="small">
                     {{ e.isActive ? '正常' : '已禁用' }}
                   </el-tag>
+                  <span class="staff-work-nums">
+                    商品 {{ e.productCount ?? 0 }} · 订单 {{ e.orderCount ?? 0 }} · 售后 {{ e.aftersaleCount ?? 0 }}
+                  </span>
+                  <el-button link type="primary" size="small" @click="openStaffWork(e)">经营明细</el-button>
                   <span class="staff-time">
                     加入于 {{ formatTime(e.createdAt) }} · 最近登录 {{ formatTime(e.lastLoginAt) }}
                   </span>
@@ -1527,7 +1829,12 @@ onUnmounted(() => {
               </div>
             </template>
 
-            <p class="detail-section-title">商家码与注册码</p>
+              </div>
+            </el-tab-pane>
+
+            <el-tab-pane label="商家码与入驻" name="codes">
+              <div v-loading="merchantLoading" class="mch-pane">
+                <p class="detail-section-title">商家码与注册码</p>
             <template v-if="mch">
               <div class="mch-code-box">
                 <div class="mch-code-line">
@@ -1616,6 +1923,30 @@ onUnmounted(() => {
                     />
                     <span v-else class="muted-text">—</span>
                   </span>
+                  <span class="apply-label">身份证照片</span>
+                  <span>
+                    <el-image
+                      v-if="mch.application.idCardImage"
+                      :src="resolveImage(mch.application.idCardImage)"
+                      :preview-src-list="[resolveImage(mch.application.idCardImage)]"
+                      fit="cover"
+                      class="apply-license"
+                      preview-teleported
+                    />
+                    <span v-else class="muted-text">—</span>
+                  </span>
+                  <span class="apply-label">人脸照片</span>
+                  <span>
+                    <el-image
+                      v-if="mch.application.faceImage"
+                      :src="resolveImage(mch.application.faceImage)"
+                      :preview-src-list="[resolveImage(mch.application.faceImage)]"
+                      fit="cover"
+                      class="apply-license"
+                      preview-teleported
+                    />
+                    <span v-else class="muted-text">—</span>
+                  </span>
                   <span class="apply-label">联系人</span>
                   <span>{{ dash(mch.application.contactName) }} · {{ dash(mch.application.phone) }}</span>
                   <span class="apply-label">专属注册码</span>
@@ -1646,21 +1977,18 @@ onUnmounted(() => {
                 无入驻申请记录 —— 这家店是通过商家端「商家注册码」直接注册开通的。
               </p>
             </template>
-          </div>
+              </div>
+            </el-tab-pane>
+          </el-tabs>
         </template>
-
+        <template v-else>
+        <!-- 普通用户 / 管理员：资料仍按原顺序平铺（只有商家详情用 tab 分组） -->
         <p class="detail-section-title">账号信息</p>
         <el-descriptions :column="descCol" border class="detail-desc">
           <el-descriptions-item label="用户名">{{ dash(detailData.username) }}</el-descriptions-item>
           <!-- 与编辑表单同口径：商家这一格叫「店铺名」，店员是自己的「名称」 -->
           <el-descriptions-item :label="detailNameLabel">
             {{ dash(detailData.nickname) }}
-          </el-descriptions-item>
-          <!-- 实名：**只有店主**有 —— 入驻申请时填的实名，注册开店时自动带到店主账号上；
-               店员、普通用户、管理员不显示这一格（他们本来就没有实名） -->
-          <el-descriptions-item v-if="isShopOwnerRow(detailData)" label="实名">
-            <span v-if="detailData.realName">{{ detailData.realName }}</span>
-            <span v-else class="muted-text">未填写</span>
           </el-descriptions-item>
           <el-descriptions-item label="角色">
             <el-tag
@@ -1715,6 +2043,39 @@ onUnmounted(() => {
           </el-descriptions-item>
         </el-descriptions>
 
+        <!-- 收货地址：仅普通用户 / 管理员展示；内容脱敏，管理端只做核验 -->
+        <template v-if="detailData.role !== 'merchant'">
+          <p class="detail-section-title">收货地址（脱敏）</p>
+          <el-table
+            v-loading="addressesLoading"
+            :data="userAddresses"
+            size="small"
+            border
+            class="address-table"
+            empty-text="该用户暂无收货地址"
+          >
+            <el-table-column label="收件人" width="100">
+              <template #default="{ row }">{{ maskName(row.name) }}</template>
+            </el-table-column>
+            <el-table-column label="手机号" width="130">
+              <template #default="{ row }">{{ maskPhone(row.phone) }}</template>
+            </el-table-column>
+            <el-table-column label="所在地区" width="230">
+              <template #default="{ row }">{{ addressRegion(row) }}</template>
+            </el-table-column>
+            <el-table-column label="详细地址（脱敏）" min-width="200">
+              <template #default="{ row }">{{ maskDetailAddress(row.detail) }}</template>
+            </el-table-column>
+            <el-table-column label="默认" width="70" align="center">
+              <template #default="{ row }">
+                <el-tag v-if="row.isDefault" type="primary" size="small" effect="plain">默认</el-tag>
+                <span v-else class="muted-text">—</span>
+              </template>
+            </el-table-column>
+          </el-table>
+          <p class="address-tip">姓名、手机号与详细地址已脱敏，省市区保留用于核对。</p>
+        </template>
+
         <p class="detail-section-title">时间记录</p>
         <el-descriptions :column="descCol" border class="detail-desc">
           <el-descriptions-item label="注册时间">
@@ -1727,6 +2088,7 @@ onUnmounted(() => {
             {{ formatTime(detailData.updatedAt) }}
           </el-descriptions-item>
         </el-descriptions>
+        </template>
 
       </div>
 
@@ -1876,6 +2238,105 @@ onUnmounted(() => {
         >确认封禁</el-button>
       </template>
     </SubPage>
+
+    <!-- 店员经营明细：管理员在商家详情「员工与权限」里点开，内容与商家端店员详情同源 -->
+    <el-dialog
+      v-model="staffWorkVisible"
+      :title="`经营明细 · ${staffWorkRow?.nickname || staffWorkRow?.username || ''}`"
+      width="780px"
+      destroy-on-close
+    >
+      <div v-loading="staffWorkLoading" class="staff-work-body">
+        <p class="detail-section-title">
+          上架商品（共 {{ staffWorkRow?.productCount ?? 0 }} 件，展示最近 6 件）
+        </p>
+        <el-table
+          :data="staffWork.products"
+          size="small"
+          border
+          empty-text="该店员还没有上架商品"
+        >
+          <el-table-column label="商品" min-width="220" show-overflow-tooltip>
+            <template #default="{ row }">
+              <div class="sw-product">
+                <el-image
+                  v-if="row.image"
+                  :src="resolveImage(row.image)"
+                  fit="cover"
+                  class="sw-thumb"
+                />
+                <span>{{ row.name }}</span>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="价格" width="100">
+            <template #default="{ row }">{{ money(row.price) }}</template>
+          </el-table-column>
+          <el-table-column label="库存" width="80" align="center" prop="stock" />
+          <el-table-column label="状态" width="80" align="center">
+            <template #default="{ row }">
+              <el-tag :type="row.status === 'on' ? 'success' : 'info'" size="small" effect="light">
+                {{ productStatusText(row.status) }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="创建时间" width="150">
+            <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
+          </el-table-column>
+        </el-table>
+
+        <p class="detail-section-title">
+          处理订单（共 {{ staffWorkRow?.orderCount ?? 0 }} 单，展示最近 6 单）
+        </p>
+        <el-table
+          :data="staffWork.orders"
+          size="small"
+          border
+          empty-text="该店员还没有处理过订单"
+        >
+          <el-table-column label="订单号" width="170" prop="orderNo" show-overflow-tooltip />
+          <el-table-column label="商品" min-width="150" prop="productName" show-overflow-tooltip />
+          <el-table-column label="金额" width="100">
+            <template #default="{ row }">{{ money(row.totalAmount) }}</template>
+          </el-table-column>
+          <el-table-column label="状态" width="90" align="center">
+            <template #default="{ row }">
+              <el-tag size="small" effect="light">{{ dash(row.status) }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="处理时间" width="150">
+            <template #default="{ row }">{{ formatTime(row.updatedAt || row.createdAt) }}</template>
+          </el-table-column>
+        </el-table>
+
+        <p class="detail-section-title">
+          售后处理（共 {{ staffWorkRow?.aftersaleCount ?? 0 }} 条，展示最近 6 条）
+        </p>
+        <el-table
+          :data="staffWork.aftersales"
+          size="small"
+          border
+          empty-text="该店员还没有处理过售后"
+        >
+          <el-table-column label="售后单号" width="160" prop="afterSaleNo" show-overflow-tooltip />
+          <el-table-column label="商品" min-width="130" prop="productName" show-overflow-tooltip />
+          <el-table-column label="类型" width="95" align="center">
+            <template #default="{ row }">{{ aftersaleTypeText(row.type) }}</template>
+          </el-table-column>
+          <el-table-column label="状态" width="85" align="center">
+            <template #default="{ row }">
+              <el-tag :type="aftersaleStatusTag(row.status)" size="small" effect="light">
+                {{ aftersaleStatusText(row.status) }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="申请理由" min-width="140" prop="reason" show-overflow-tooltip />
+          <el-table-column label="处理时间" width="150">
+            <template #default="{ row }">{{ formatTime(row.processedAt || row.createdAt) }}</template>
+          </el-table-column>
+        </el-table>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -2033,6 +2494,20 @@ onUnmounted(() => {
   flex-wrap: wrap;
 }
 
+/* 所在地区：省 / 市 / 区 三个输入框一行，窄屏自动换行 */
+.region-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  flex-wrap: wrap;
+}
+
+.region-row :deep(.el-input) {
+  flex: 1 1 120px;
+  min-width: 0;
+}
+
 .pwd-reset-btn {
   flex: none;
 }
@@ -2155,6 +2630,28 @@ onUnmounted(() => {
 
 .muted-text {
   color: #a8abb2;
+}
+
+/* 收货地址（详情页只读）：表格与脱敏说明 */
+.address-table {
+  width: 100%;
+}
+
+.address-table :deep(.el-table__empty-block) {
+  min-height: 88px;
+}
+
+.address-tip {
+  margin: 8px 0 0;
+  font-size: var(--app-fs-xs, 12px);
+  color: #8a94a6;
+}
+
+/* 商家详情「联系人资料」的数据来源说明 */
+.contact-tip {
+  margin: 8px 0 0;
+  font-size: var(--app-fs-xs, 12px);
+  color: #8a94a6;
 }
 
 /* 码值本体（列表里的商家码列已取消，现在只在详情弹窗里出现） */
@@ -2434,9 +2931,27 @@ onUnmounted(() => {
 }
 
 /* ===== 商家详情专属区块（店铺资料 / 经营数据 / 员工 / 商家码与入驻来源）===== */
+/* 账号资料与店铺经营信息分 tab 展示，长页面不用一滚到底 */
+.mch-tabs {
+  margin-top: 18px;
+}
+
+.mch-tabs :deep(.el-tabs__header) {
+  margin-bottom: 4px;
+}
+
+.mch-tabs :deep(.el-tabs__item) {
+  font-size: var(--app-fs-md);
+}
+
 /* 网格与弹性子项默认 min-width:auto，不写 0 时窄屏会被内容顶宽 */
-.mch-block {
+.mch-pane {
   min-width: 0;
+}
+
+/* tab 内第一块分区标题不再叠加标题的 20px 上外边距 */
+.mch-pane > .detail-section-title:first-child {
+  margin-top: 0;
 }
 
 /* 店铺资料卡：头像 + 店名 + 简介 + 类目，与上面的「用户概览卡」同一套语言但换绿色系，
@@ -2657,10 +3172,49 @@ onUnmounted(() => {
 
 .staff-account,
 .staff-phone,
-.staff-time {
+.staff-time,
+.staff-work-nums {
   font-size: var(--app-fs-xs);
   color: #8a94a6;
   font-variant-numeric: tabular-nums;
+}
+
+/* 员工行上的业务量：用浅色底把三个数字和账号信息分开，扫一眼就能对上 */
+.staff-work-nums {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f2f5fa;
+  color: #5b6472;
+}
+
+/* 店员经营明细弹窗 */
+.staff-work-body .detail-section-title {
+  margin: 18px 0 8px;
+}
+
+.staff-work-body .detail-section-title:first-child {
+  margin-top: 0;
+}
+
+.sw-product {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sw-thumb {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.sw-product span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* 时间靠右推到底，让「谁 / 账号 / 手机 / 状态」这一组保持左侧对齐 */
@@ -2824,6 +3378,20 @@ onUnmounted(() => {
 .apply-remark {
   word-break: break-word;
   color: #606266;
+}
+
+/* 操作列：多个带图标的链接按钮固定在一行，避免被列宽挤到第二行 */
+.ops-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.ops-actions :deep(.el-button) {
+  flex-shrink: 0;
+  margin: 0;
 }
 
 /* 窄屏：统计卡收成一列（三列时每张只剩百来像素，「成交 ¥10,479,426.00」会被切断） */

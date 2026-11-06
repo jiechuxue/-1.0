@@ -56,7 +56,8 @@ request.interceptors.response.use(
     if (res.code !== 200) {
       // 2002 = 账号被封禁：登录页会弹出「提交解禁申请」对话框来承接这条信息，
       // 再弹一条红条提示是重复打扰（那条对话框本身就是提示）
-      if (res.code !== 2002) {
+      // silent = 调用方主动吞掉提示（如详情页补商品图，商品已被删是正常情况）
+      if (res.code !== 2002 && !response.config?.silent) {
         showToast(res.message || '请求失败')
       }
       // token 无效/过期
@@ -69,6 +70,8 @@ request.interceptors.response.use(
     return res.data
   },
   error => {
+    // silent 请求失败时不打扰用户，交给调用方的 catch 兜底
+    if (error.config?.silent) return Promise.reject(error)
     // 超时
     if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
       showToast('请求超时，请检查网络后重试')

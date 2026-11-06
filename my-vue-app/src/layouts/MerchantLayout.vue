@@ -166,17 +166,23 @@ const hasBadge = (item) => item.key === 'messages' && unreadTotal.value > 0
 // 未读数轮询：侧栏红点得在没有打开消息页时也能亮起来
 let unreadTimer = null
 
-// 订单详情是 /merchant/orders/:id，侧栏仍高亮「订单列表」
-const activeMenu = computed(() =>
-  route.path.startsWith('/merchant/orders/') ? '/merchant/orders' : route.path
-)
+// 订单详情是 /merchant/orders/:id，侧栏仍高亮「订单列表」；
+// 售后详情 /merchant/aftersales/:id 同理高亮「售后管理」
+const activeMenu = computed(() => {
+  if (route.path.startsWith('/merchant/orders/')) return '/merchant/orders'
+  if (route.path.startsWith('/merchant/aftersales/')) return '/merchant/aftersales'
+  return route.path
+})
 
 const breadcrumbs = computed(() => {
   const list = [{ title: '首页', path: '/merchant/dashboard' }]
   // 详情页路径带 id，不是固定值，单独给一组父级 / 当前页
-  const crumbs = route.path.startsWith('/merchant/orders/')
-    ? ['订单管理', '订单详情']
-    : routeCrumbs[route.path]
+  let crumbs = routeCrumbs[route.path]
+  if (route.path.startsWith('/merchant/orders/')) {
+    crumbs = ['订单管理', '订单详情']
+  } else if (route.path.startsWith('/merchant/aftersales/')) {
+    crumbs = ['订单管理', '售后详情']
+  }
   if (crumbs) crumbs.forEach((title) => list.push({ title }))
   return list
 })

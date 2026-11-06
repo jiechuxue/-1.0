@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -71,6 +72,26 @@ export class CreateMerchantApplicationDto {
   @MaxLength(500)
   businessLicense?: string;
 
+  @ApiPropertyOptional({
+    description: '身份证照片地址（上传后返回的完整 URL）',
+    example: 'http://127.0.0.1:3000/uploads/idcard-01.jpg',
+  })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  idCardImage?: string;
+
+  @ApiPropertyOptional({
+    description: '人脸照片地址（本人自拍 / 手持身份证，上传后返回的完整 URL）',
+    example: 'http://127.0.0.1:3000/uploads/face-01.jpg',
+  })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  faceImage?: string;
+
   @ApiProperty({ description: '联系电话（11 位手机号）', example: '13800138000' })
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
@@ -92,4 +113,40 @@ export class CreateMerchantApplicationDto {
   @IsString()
   @MaxLength(200, { message: '店铺简介最多 200 个字' })
   intro?: string;
+
+  /* ================= 品牌认证申请（选填） ================= */
+
+  @ApiPropertyOptional({
+    description:
+      '品牌认证申请：品牌名称（选填）。填了就必须同时上传认证材料（brandAuthFile）',
+    example: '星河',
+  })
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim() || undefined : value,
+  )
+  @IsOptional()
+  @IsString()
+  @MaxLength(100, { message: '品牌名称最多 100 个字' })
+  brandName?: string;
+
+  @ApiPropertyOptional({
+    description: '品牌认证材料地址（图片或文档，上传后返回的完整 URL）',
+    example: 'http://127.0.0.1:3000/uploads/brand-auth.pdf',
+  })
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim() || undefined : value,
+  )
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  brandAuthFile?: string;
+
+  @ApiPropertyOptional({
+    description: '品牌认证材料类型：image=图片 / document=文档',
+    enum: ['image', 'document'],
+    example: 'document',
+  })
+  @IsOptional()
+  @IsIn(['image', 'document'], { message: '材料类型只能是 image 或 document' })
+  brandAuthFileType?: string;
 }

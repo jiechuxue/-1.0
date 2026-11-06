@@ -43,6 +43,9 @@ const permDraft = ref([])
 
 const detailVisible = ref(false)
 const detailRow = ref(null)
+// 详情弹窗里的经营明细（最近上架商品 / 处理订单 / 处理售后）
+const detailLoading = ref(false)
+const detailWork = ref({ products: [], orders: [], aftersales: [] })
 
 const keyword = ref('')
 
@@ -165,9 +168,23 @@ const permTags = (row) => {
 
 const isAllOn = computed(() => permDraft.value.length === ALL_PERMISSION_KEYS.length)
 
-const openDetail = (row) => {
+const openDetail = async (row) => {
   detailRow.value = row
   detailVisible.value = true
+  detailWork.value = { products: [], orders: [], aftersales: [] }
+  detailLoading.value = true
+  try {
+    const res = await staffApi.work(row.id)
+    detailWork.value = {
+      products: res?.products || [],
+      orders: res?.orders || [],
+      aftersales: res?.aftersales || []
+    }
+  } catch {
+    // 拦截器已提示
+  } finally {
+    detailLoading.value = false
+  }
 }
 
 const openPerm = (row) => {
@@ -210,6 +227,22 @@ const avatarStyle = (row) => ({
   background: AVATAR_COLORS[Math.abs(row.id || 0) % AVATAR_COLORS.length]
 })
 const avatarChar = (row) => (row.nickname || row.username || '?').trim().slice(0, 1).toUpperCase()
+
+// 经营范围标签：商品状态 / 售后类型 / 售后状态
+const PRODUCT_STATUS_LABEL = { on: '上架', off: '下架' }
+const AFTERSALE_TYPE_LABEL = { refund: '仅退款', return: '退货退款', exchange: '换货' }
+const AFTERSALE_STATUS_LABEL = {
+  pending: '待处理',
+  processing: '处理中',
+  completed: '已完成',
+  rejected: '已拒绝',
+  closed: '已关闭'
+}
+const aftersaleTone = (status) =>
+  ({ pending: 'warning', processing: 'primary', completed: 'success', rejected: 'danger', closed: 'info' })[status] || 'info'
+
+// 金额展示（后端 decimal 已转 number，这里只兜底空值）
+const formatMoney = (value) => `¥${(Number(value) || 0).toFixed(2)}`
 
 // 时间格式化，如 "2026-09-22 14:35"（按浏览器本地时区）
 const formatTime = (value) => {
@@ -283,7 +316,7 @@ onMounted(load)
               <div class="staff-cell">
                 <span class="staff-avatar" :style="avatarStyle(row)">{{ avatarChar(row) }}</span>
                 <span class="staff-meta">
-                  <span class="staff-name">{{ row.nickname || '未填实名' }}</span>
+                  <span class="staff-name">{{ row.nickname || '未填写名称' }}</span>
                   <span class="staff-account">@{{ row.username }}</span>
                 </span>
               </div>
@@ -432,9 +465,9 @@ onMounted(load)
     <el-dialog
       v-model="detailVisible"
       :title="`店员详情 · ${detailRow?.nickname || detailRow?.username || ''}`"
-      width="560px"
+      width="640px"
     >
-      <div v-if="detailRow">
+      <div v-if="detailRow" class="detail-body" v-loading="detailLoading">
         <!-- 身份卡片 -->
         <div class="detail-hero">
           <span class="staff-avatar detail-hero__avatar" :style="avatarStyle(detailRow)">
@@ -442,7 +475,7 @@ onMounted(load)
           </span>
           <div class="detail-hero__info">
             <div class="detail-hero__names">
-              <span class="detail-hero__name">{{ detailRow.nickname || '未填实名' }}</span>
+              <span class="detail-hero__name">{{ detailRow.nickname || '未填写名称' }}</span>
               <span class="detail-hero__account">@{{ detailRow.username }}</span>
             </div>
             <span class="detail-hero__id">用户 #{{ detailRow.id }}</span>
@@ -467,6 +500,80 @@ onMounted(load)
             <span class="detail-stat__num c-orange">{{ detailRow.aftersaleCount ?? 0 }}</span>
             <span class="detail-stat__label">售后处理</span>
           </div>
+        </div>
+
+        <!-- 上架商品 -->
+        <div class="detail-block">
+          <div class="detail-block__title">
+            上架商品
+            <span class="work-count">{{ detailRow.productCount ?? 0 }} 件</span>
+            <span class="work-hint">最近 6 件</span>
+          </div>
+          <div v-if="detailWork.products.length" class="work-list">
+            <div v-for="p in detailWork.products" :key="p.id" class="work-row">
+              <img v-if="p.image" class="work-thumb" :src="p.image" alt="" />
+              <span v-else class="work-thumb work-thumb--empty">无图</span>
+              <div class="work-main">
+                <span class="work-title">{{ p.name }}</span>
+                <span class="work-sub">{{ formatMoney(p.price) }} · 库存 {{ p.stock ?? 0 }}</span>
+              </div>
+              <el-tag
+                :type="p.status === 'on' ? 'success' : 'info'"
+                size="small"
+                effect="light"
+              >
+                {{ PRODUCT_STATUS_LABEL[p.status] || p.status }}
+              </el-tag>
+              <span class="work-time">{{ formatTime(p.createdAt) }}</span>
+            </div>
+          </div>
+          <div v-else class="work-empty">该店员还没有上架商品</div>
+        </div>
+
+        <!-- 处理订单 -->
+        <div class="detail-block">
+          <div class="detail-block__title">
+            处理订单
+            <span class="work-count">{{ detailRow.orderCount ?? 0 }} 单</span>
+            <span class="work-hint">最近 6 单</span>
+          </div>
+          <div v-if="detailWork.orders.length" class="work-list">
+            <div v-for="o in detailWork.orders" :key="o.id" class="work-row">
+              <div class="work-main">
+                <span class="work-title">{{ o.productName }}</span>
+                <span class="work-sub">{{ o.orderNo }}</span>
+              </div>
+              <span class="work-money">{{ formatMoney(o.totalAmount) }}</span>
+              <el-tag size="small" effect="light">{{ o.status }}</el-tag>
+              <span class="work-time">{{ formatTime(o.updatedAt || o.createdAt) }}</span>
+            </div>
+          </div>
+          <div v-else class="work-empty">该店员还没有处理过订单</div>
+        </div>
+
+        <!-- 售后处理 -->
+        <div class="detail-block">
+          <div class="detail-block__title">
+            售后处理
+            <span class="work-count">{{ detailRow.aftersaleCount ?? 0 }} 条</span>
+            <span class="work-hint">最近 6 条</span>
+          </div>
+          <div v-if="detailWork.aftersales.length" class="work-list">
+            <div v-for="a in detailWork.aftersales" :key="a.id" class="work-row">
+              <div class="work-main">
+                <span class="work-title">{{ a.productName }}</span>
+                <span class="work-sub">{{ a.afterSaleNo }} · {{ a.reason }}</span>
+              </div>
+              <el-tag size="small" effect="plain">
+                {{ AFTERSALE_TYPE_LABEL[a.type] || a.type }}
+              </el-tag>
+              <el-tag :type="aftersaleTone(a.status)" size="small" effect="light">
+                {{ AFTERSALE_STATUS_LABEL[a.status] || a.status }}
+              </el-tag>
+              <span class="work-time">{{ formatTime(a.processedAt || a.createdAt) }}</span>
+            </div>
+          </div>
+          <div v-else class="work-empty">该店员还没有处理过售后</div>
         </div>
 
         <!-- 账号信息 -->
@@ -624,7 +731,121 @@ onMounted(load)
   margin-bottom: 0;
 }
 
+/* 详情弹窗内容：明细多了以后限高滚动，弹窗本身不越屏 */
+.detail-body {
+  max-height: 68vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+/* 经营明细列表 */
+.work-count {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--c-brand-50);
+  color: var(--c-brand);
+  font-size: calc(11px * var(--fs-scale));
+  font-weight: 600;
+}
+
+.work-hint {
+  margin-left: auto;
+  color: var(--t-4);
+  font-weight: 400;
+  font-size: calc(11.5px * var(--fs-scale));
+}
+
+.work-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.work-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--bg-soft);
+  border: 1px solid var(--line-soft);
+}
+
+.work-thumb {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.work-thumb--empty {
+  display: grid;
+  place-items: center;
+  color: var(--t-4);
+  font-size: calc(10px * var(--fs-scale));
+  background: var(--surface);
+  border: 1px dashed var(--line);
+}
+
+.work-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.work-title {
+  color: var(--t-1);
+  font-size: calc(13px * var(--fs-scale));
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.work-sub {
+  color: var(--t-3);
+  font-size: calc(11.5px * var(--fs-scale));
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.work-money {
+  color: var(--c-danger);
+  font-size: calc(12.5px * var(--fs-scale));
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.work-time {
+  color: var(--t-4);
+  font-size: calc(11.5px * var(--fs-scale));
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.work-empty {
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--bg-soft);
+  border: 1px dashed var(--line);
+  color: var(--t-4);
+  font-size: calc(12.5px * var(--fs-scale));
+  text-align: center;
+}
+
 .detail-block__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: calc(12.5px * var(--fs-scale));
   font-weight: 600;
   color: var(--t-3);

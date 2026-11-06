@@ -64,6 +64,11 @@ export class BrandsController {
     @Body() updateBrandStatusDto: UpdateBrandStatusDto,
     @CurrentUser('id') userId: number,
   ) {
-    return this.brandsService.review(+id, updateBrandStatusDto.status, userId);
+    return this.brandsService.review(
+      +id,
+      updateBrandStatusDto.status,
+      userId,
+      updateBrandStatusDto.remark,
+    );
   }
 }

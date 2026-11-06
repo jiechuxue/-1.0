@@ -258,6 +258,26 @@ export class User {
   @Column({ type: 'double', nullable: true })
   longitude: number | null;
 
+  /* ===== 入驻申请开通商家后，商家账号 ↔ 原用户账号的双向绑定 =====
+   *
+   * 申请人在用户端提交入驻申请（申请单挂在原用户账号下），审核通过后到商家端
+   * 用**原用户账号**登录并开通，系统会新建一个独立的商家账号：
+   *   · 新商家账号的 `linkedUserId` 指向原用户账号 id；
+   *   · 原用户账号的 `linkedMerchantId` 指向新商家账号 id。
+   *
+   * 两个账号各自独立（用户名 / 密码 / 角色都不冲突）：原账号仍是 role='user'，
+   * 可以继续登录用户端；新账号 role='merchant'，只能登录商家端。
+   * 绑定关系只做追溯用，不参与登录判定。
+   *
+   * ⚠ `type: 'int'` 必须显式写：`number | null` 在 emitDecoratorMetadata 下
+   *   会被推导成 Object，TypeORM 直接启动失败（同 bannedBy）。
+   */
+  @Column({ type: 'int', nullable: true })
+  linkedUserId: number | null;
+
+  @Column({ type: 'int', nullable: true })
+  linkedMerchantId: number | null;
+
   /**
    * 注册方式（这个账号最初是怎么来的）。
    *

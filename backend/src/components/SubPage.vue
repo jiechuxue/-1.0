@@ -24,7 +24,10 @@ defineProps({
   title: { type: String, required: true },
   subtitle: { type: String, default: '' },
   backText: { type: String, default: '返回' },
-  loading: { type: Boolean, default: false }
+  loading: { type: Boolean, default: false },
+  // 子页面统一不再显示页头卡片（返回/返回列表按钮由各页面页脚提供），
+  // 个别页面需要页头时显式传 :hide-head="false" 打开
+  hideHead: { type: Boolean, default: true }
 })
 
 const emit = defineEmits(['back'])
@@ -38,7 +41,7 @@ onMounted(() => {
 
 <template>
   <div class="subpage">
-    <div class="subpage-head">
+    <div v-if="!hideHead" class="subpage-head">
       <button class="back-btn" type="button" @click="emit('back')">
         <el-icon><ArrowLeft /></el-icon>
         <span>{{ backText }}</span>

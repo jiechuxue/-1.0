@@ -9,6 +9,14 @@ import { isOwner } from '@/config/permissions'
 import { fontSizeScale } from '@/utils/fontSize'
 import { getMerchantId } from '@/utils/storage'
 import { CARRIER_OPTIONS, genTrackingNo } from '@/utils/shipping'
+import {
+  ORDER_STATUS_OPTIONS,
+  orderStatusType,
+  formatTime as formatOrderTime,
+  money,
+  elapsedText,
+  urgencyLevel
+} from '@/config/order'
 
 const router = useRouter()
 
@@ -48,20 +56,12 @@ const query = reactive({
   merchantId: userId
 })
 
-// 「已退款」由售后流程写入（商家同意退款 → 订单置为已退款），不是人工流转出来的状态
-const statusOptions = ['待付款', '待发货', '待收货', '已完成', '已取消', '已退款']
+// 「已退款」由售后流程写入（商家同意退款 → 订单置为已退款），
+// 「待售后」由买家申请售后时写入 —— 两个状态都不是人工流转出来的，
+// 但都得能筛到，否则这些单只能靠翻页碰见。清单统一在 @/config/order。
+const statusOptions = ORDER_STATUS_OPTIONS
 
-const statusTagType = (status) => {
-  const map = {
-    待付款: 'warning',
-    待发货: 'danger',
-    待收货: 'primary',
-    已完成: 'success',
-    已取消: 'info',
-    已退款: 'info'
-  }
-  return map[status] || 'info'
-}
+const statusTagType = orderStatusType
 
 const fetchList = async () => {
   loading.value = true
@@ -162,18 +162,17 @@ const handleCurrentChange = (page) => {
   fetchList()
 }
 
-const formatTime = (t) => {
-  if (!t) return '-'
-  const date = new Date(t)
-  return Number.isNaN(date.getTime()) ? '-' : date.toLocaleString('zh-CN')
-}
+// 时间 / 金额格式统一走 @/config/order，列表与详情不会出现两套写法
+const formatTime = formatOrderTime
 
-const formatAmount = (order) => {
-  return Number(order.totalAmount || order.price * order.quantity || 0).toLocaleString('zh-CN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  })
-}
+const formatAmount = (order) =>
+  money(Number(order.totalAmount || order.price * order.quantity || 0))
+
+/** 待发货单压了多久：与详情页同一套阈值（24h 提醒、48h 加重） */
+const waitedOf = (row) =>
+  row.status === '待发货' ? elapsedText(row.createdAt) : ''
+const isOverdue = (row) =>
+  row.status === '待发货' && urgencyLevel(row.createdAt) !== 'normal'
 
 onMounted(fetchList)
 </script>
@@ -260,9 +259,14 @@ onMounted(fetchList)
           </template>
         </el-table-column>
         <el-table-column prop="userId" label="买家ID" :min-width="colW(88)" align="center" />
-        <el-table-column label="下单时间" :min-width="colW(164)">
+        <el-table-column label="下单时间" :min-width="colW(180)">
           <template #default="{ row }">
-            {{ formatTime(row.createdAt) }}
+            <span class="time-cell" :class="{ 'is-overdue': isOverdue(row) }">
+              {{ formatTime(row.createdAt) }}
+              <em v-if="waitedOf(row)" class="wait-tag" :title="`已等待 ${waitedOf(row)}`">
+                等 {{ waitedOf(row) }}
+              </em>
+            </span>
           </template>
         </el-table-column>
         <el-table-column label="操作" :width="colW(176)" align="center" :fixed="pinAction ? 'right' : false">
@@ -388,6 +392,32 @@ onMounted(fetchList)
 .price {
   color: var(--c-danger);
   font-weight: 600;
+}
+
+/* ---------- 下单时间列：待发货超期提醒 ---------- */
+.time-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 待发货超 24 小时：时间列转提醒色，翻页时不容易漏 */
+.time-cell.is-overdue {
+  color: var(--c-warning);
+  font-weight: 600;
+}
+
+.wait-tag {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #fdf6ec;
+  color: #b88230;
+  border: 1px solid rgba(230, 162, 60, 0.35);
+  font-size: calc(11px * var(--fs-scale));
+  font-style: normal;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .profit {

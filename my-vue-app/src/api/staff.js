@@ -26,5 +26,11 @@ export default {
    */
   setActive(id, isActive) {
     return request.patch(`/users/staff/${id}/active`, { isActive })
+  },
+  /**
+   * 某店员的经营明细：最近上架商品 / 处理订单 / 处理售后 + 三类总数。
+   */
+  work(id) {
+    return request.get(`/users/staff/${id}/work`)
   }
 }

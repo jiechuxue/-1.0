@@ -137,6 +137,12 @@ const routes = [
         component: () => import('@/views/settings/General/index.vue'),
       },
       {
+        // 申请注册商家：从「通用设置 → 商家入驻」进入的独立页面（原弹窗表单）
+        path: 'merchant-apply',
+        name: 'MerchantApply',
+        component: () => import('@/views/settings/MerchantApply/index.vue'),
+      },
+      {
         // 买家实名认证（与商家入驻申请不是一回事，入口独立挂设置页）
         path: 'realname',
         name: 'RealName',

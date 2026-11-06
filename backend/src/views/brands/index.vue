@@ -1,5 +1,6 @@
 <script lang="js" setup>
 import { ref, reactive, computed, onMounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { listAllBrands, reviewBrand } from '@/api/brand'
 import { CircleCheck, CloseBold, Search, Refresh } from '@element-plus/icons-vue'
@@ -14,8 +15,16 @@ const statusLabel = (s) => STATUS_LABEL[s] || s || '—'
 const statusTag = (s) => STATUS_TAG[s] || 'info'
 
 /* ========== 筛选 ========== */
+const route = useRoute()
 const activeTab = ref('all')
-const keyword = ref('')
+// 从入驻申请详情跳过来时带 ?keyword=品牌名，直接定位到这条记录
+const keyword = ref(String(route.query.keyword || ''))
+watch(
+  () => route.query.keyword,
+  (v) => {
+    keyword.value = String(v || '')
+  }
+)
 const TAB_OPTIONS = [
   { value: 'all', label: '全部' },
   { value: 'pending', label: '待审核' },
@@ -44,6 +53,12 @@ const fetchList = async () => {
 const creatorName = (row) => {
   if (!row.createdBy) return '系统'
   return nameMap.value.get(Number(row.createdBy)) || `用户#${row.createdBy}`
+}
+
+/* ========== 来源：随入驻申请提交的品牌，可直接跳到申请详情 ========== */
+const router = useRouter()
+const goApplication = (id) => {
+  router.push({ path: '/admin/merchant-applications', query: { panel: 'detail', id: String(id) } })
 }
 
 // 关键词：精确搜品牌名 / 提交人 id
@@ -83,6 +98,7 @@ const doReview = async (row, status) => {
   const isApprove = status === 'approved'
   const targetLabel = STATUS_LABEL[status]
   let apply = true
+  let remark = ''
   if (isApprove) {
     try {
       await ElMessageBox.confirm(
@@ -90,6 +106,25 @@ const doReview = async (row, status) => {
         '通过品牌',
         { confirmButtonText: '确认通过', cancelButtonText: '取消', type: 'success' }
       )
+    } catch (e) {
+      apply = false
+    }
+  } else if (row.applicationId) {
+    // 品牌随入驻申请一起提交：驳回品牌会联动驳回整条入驻申请，
+    // 理由选填，作为申请的审核意见展示给申请人；不填由后端写入「申请材料不符」
+    try {
+      const res = await ElMessageBox.prompt(
+        `「${row.name}」由入驻申请提交。驳回后对应的入驻申请会一并被驳回，填写的理由会作为审核意见展示给申请人。`,
+        '驳回品牌',
+        {
+          confirmButtonText: '确认驳回',
+          cancelButtonText: '取消',
+          type: 'warning',
+          inputType: 'textarea',
+          inputPlaceholder: '驳回理由（选填），不填默认「申请材料不符」'
+        }
+      )
+      remark = String(res.value || '').trim()
     } catch (e) {
       apply = false
     }
@@ -108,8 +143,12 @@ const doReview = async (row, status) => {
 
   reviewing.value = true
   try {
-    await reviewBrand(row.id, status)
-    ElMessage.success(`已${targetLabel}`)
+    await reviewBrand(row.id, status, remark)
+    ElMessage.success(
+      status === 'rejected' && row.applicationId
+        ? '已驳回，对应入驻申请已一并驳回'
+        : `已${targetLabel}`
+    )
     // 改成功后刷新列表
     await fetchList()
   } catch (e) {
@@ -168,17 +207,47 @@ onMounted(() => {
       >
         <el-table-column prop="id" label="ID" width="70" />
         <el-table-column prop="name" label="品牌名" min-width="160" show-overflow-tooltip />
-        <el-table-column label="授权图" width="120" align="center">
+        <el-table-column label="认证材料" width="120" align="center">
           <template #default="{ row }">
             <el-image
-              v-if="row.authImage"
+              v-if="row.authFile && row.authFileType === 'image'"
+              :src="row.authFile"
+              :preview-src-list="[row.authFile]"
+              preview-teleported
+              class="auth-thumb"
+              fit="cover"
+            />
+            <el-image
+              v-else-if="row.authImage"
               :src="row.authImage"
               :preview-src-list="[row.authImage]"
               preview-teleported
               class="auth-thumb"
               fit="cover"
             />
+            <el-link
+              v-else-if="row.authFile"
+              type="primary"
+              :href="row.authFile"
+              target="_blank"
+              rel="noopener"
+            >
+              文档
+            </el-link>
             <span v-else class="muted-text">未提供</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="来源" width="110" align="center">
+          <template #default="{ row }">
+            <el-link
+              v-if="row.applicationId"
+              type="primary"
+              :underline="false"
+              @click="goApplication(row.applicationId)"
+            >
+              入驻申请
+            </el-link>
+            <span v-else class="muted-text">商家提交</span>
           </template>
         </el-table-column>
         <el-table-column label="提交人" min-width="140" show-overflow-tooltip>
