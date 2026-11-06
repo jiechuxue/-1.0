@@ -456,6 +456,44 @@ const detailActiveImage = computed(
   () => detailImages.value[detailActiveIndex.value] || ''
 )
 
+// 归属信息：详情接口返回店铺展示名与商家账号，管理员据此确认商品属于哪家店
+const detailShopName = computed(() => {
+  const d = detail.value
+  if (!d) return ''
+  return d.shopName || d.storeName || d.merchantName || ''
+})
+const detailShopAccount = computed(() => {
+  const d = detail.value
+  if (!d) return ''
+  // 店铺展示名与商家账号同名时不重复展示
+  return d.merchantName && d.merchantName !== detailShopName.value
+    ? d.merchantName
+    : ''
+})
+
+// 概览区经营指标：库存货值 = 售价 × 库存；毛利率为 0 时不占位
+const detailStockValue = computed(
+  () => Number(detail.value?.price || 0) * Number(detail.value?.stock || 0)
+)
+const detailMargin = computed(() => Number(detail.value?.margin || 0))
+const detailOriginalPrice = computed(() => {
+  const price = Number(detail.value?.price || 0)
+  const origin = Number(detail.value?.originalPrice || 0)
+  // 划线价低于售价属于脏数据，不展示，避免看起来像平台在抬价
+  return origin > price ? origin : 0
+})
+
+const copyProductId = async () => {
+  const text = detail.value?.productId
+  if (!text) return
+  try {
+    await navigator.clipboard.writeText(text)
+    ElMessage.success('商品编号已复制')
+  } catch (e) {
+    ElMessage.warning('当前浏览器不支持自动复制，请手动选择商品编号')
+  }
+}
+
 // 详情字段中文映射（覆盖后端常见字段）
 const detailFieldLabels = {
   id: '商品ID',
@@ -468,9 +506,11 @@ const detailFieldLabels = {
   merchantName: '商家名称',
   shopName: '店铺名称',
   price: '价格',
+  originalPrice: '划线价',
   originPrice: '原价',
   costPrice: '成本价',
   margin: '毛利率',
+  perLimit: '单用户限购',
   stock: '库存',
   sales: '销量',
   views: '浏览量',
@@ -478,6 +518,8 @@ const detailFieldLabels = {
   category: '商品种类',
   categoryId: '种类ID',
   brand: '品牌',
+  brandName: '品牌',
+  colors: '商品颜色',
   condition: '商品状况',
   status: '上架状态',
   // shelfAt 不在词典里时会被拆词拼成「shelf时间」（labelTokens 里没有 shelf）
@@ -609,26 +651,52 @@ const hiddenDetailKey = /image|img|photo|picture|gallery|cover|thumb|banner/i
 // 否则同一份数据会既出现在卡片里、又出现在表格里，读起来重复且互相干扰
 const exclusiveDetailKeys = ['specs', 'bundles', 'descriptionImages', 'description']
 
-// 基础信息表里不展示的内部字段：运营人员不需要看商家的头像/编号这类系统值
+// 基础信息表里不展示的内部字段：运营人员不需要看商家的头像 / 系统 ID 这类技术值
 const mutedDetailKeys = ['merchantAvatar', 'avatar', 'shopName', 'storeName']
 
-// 基本信息表的列数：窄屏（<640px）两列会把标签压成竖排，改单列
+// 概览区已经展示过的字段不再进基本信息表，避免同一信息出现两次
+const overviewDetailKeys = [
+  'id',
+  'name',
+  'productName',
+  'title',
+  'productId',
+  'price',
+  'originalPrice',
+  'margin',
+  'stock',
+  'status',
+  'category',
+  'condition',
+  'merchantId',
+  'createdBy',
+  'brandId',
+  'delistedByBan'
+]
+
+// 基本信息表的列数：窄屏（<640px）单列；宽屏整页铺开时三列，信息密度更合适
 const detailColumns = ref(2)
 const syncDetailColumns = () => {
-  detailColumns.value = window.innerWidth < 640 ? 1 : 2
+  const width = window.innerWidth
+  detailColumns.value = width < 640 ? 1 : width >= 1440 ? 3 : 2
 }
 
 const detailRows = computed(() => {
   if (!detail.value) return []
   const categoryList = productCategories(detail.value)
+  const colorList = toArray(detail.value.colors).filter(
+    (c) => typeof c === 'string' && c
+  )
   return (
     Object.entries(detail.value)
-      // category 与 categories 是同一个字段的两种存法：在 category 那一行合成展示，
-      // 否则会并排出现两个中文名完全相同、内容还可能不一致的字段
+      // category / categories、color / colors 都是同一份数据的两种存法，
+      // 各保留一行合并展示，否则会出现两个同名且内容不一致的字段
       .filter(
         ([key]) =>
           key !== 'image' &&
           key !== 'categories' &&
+          key !== 'colors' &&
+          !overviewDetailKeys.includes(key) &&
           !exclusiveDetailKeys.includes(key) &&
           !mutedDetailKeys.includes(key) &&
           !hiddenDetailKey.test(key)
@@ -639,14 +707,18 @@ const detailRows = computed(() => {
         value:
           key === 'category'
             ? categoryList.join('、') || '-'
-            : key === 'margin'
-              ? `${Number(value) || 0}%`
-              : translateValue(value),
-        isPrice: key === 'price',
-        isCondition: key === 'condition',
-        // 时间、地址这类偏长的字段占满整行；其余短字段两列并排。
+            : key === 'color'
+              ? colorList.join('、') || translateValue(value)
+              : key === 'perLimit'
+                ? Number(value) > 0
+                  ? `${Number(value)} 件`
+                  : '不限购'
+                : key === 'shelfAt' && !value
+                  ? '从未上架'
+                  : translateValue(value),
+        // 时间、地址这类偏长的字段占满整行；其余短字段并排。
         // 上限收敛到当前列数——单列布局下 span 不能大于 column，否则 Element 会告警
-        span: Math.min(/At$|time$|address/i.test(key) ? 2 : 1, detailColumns.value)
+        span: /At$|time$|address/i.test(key) ? detailColumns.value : 1
       }))
       // 未收录字段（标签为「其他信息（xxx）」）不展示
       .filter((row) => !row.label.startsWith('其他信息'))
@@ -1877,14 +1949,23 @@ onUnmounted(() => {
     <!-- 宽度自适应：详情分区多，整页后可完整铺开 -->
     <SubPage
       v-if="panel === 'detail'"
+      class="detail-subpage"
       title="商品详情"
-      :subtitle="detail?.name || detail?.productName || ''"
+      :subtitle="detail?.productId ? '商品编号 · ' + detail.productId : ''"
       :loading="detailLoading"
       @back="closePanel"
     >
       <template #badge>
-        <el-tag v-if="detail && detail.category" type="info" effect="plain" size="small">
-          {{ detail.category }}
+        <el-tag
+          v-if="detail && productCategories(detail).length"
+          type="info"
+          effect="plain"
+          size="small"
+        >
+          {{ productCategories(detail)[0] }}
+          <template v-if="productCategories(detail).length > 1">
+            +{{ productCategories(detail).length - 1 }}
+          </template>
         </el-tag>
       </template>
       <div
@@ -1893,28 +1974,52 @@ onUnmounted(() => {
         @scroll.passive="syncDetailNav"
       >
         <template v-if="detail">
-          <!-- ① 概览：主图 + 名称 + 编号 + 价格 + 多图缩略图 -->
+          <!-- ① 概览：主图 + 名称 + 归属 + 编号 + 价格 + 指标 -->
           <div class="detail-header">
-            <el-image
-              v-if="detailActiveImage"
-              :src="resolveImage(detailActiveImage)"
-              fit="cover"
-              class="detail-image"
-              :preview-src-list="detailImages.map(resolveImage)"
-              :initial-index="detailActiveIndex"
-              preview-teleported
-              hide-on-click-modal
-            />
-            <div v-else class="detail-image detail-image-empty">暂无图片</div>
+            <div class="detail-cover">
+              <el-image
+                v-if="detailActiveImage"
+                :src="resolveImage(detailActiveImage)"
+                fit="cover"
+                class="detail-image"
+                :preview-src-list="detailImages.map(resolveImage)"
+                :initial-index="detailActiveIndex"
+                preview-teleported
+                hide-on-click-modal
+              />
+              <div v-else class="detail-image detail-image-empty">暂无图片</div>
+              <span v-if="detailImages.length > 1" class="detail-cover-count">
+                {{ detailActiveIndex + 1 }} / {{ detailImages.length }}
+              </span>
+            </div>
             <div class="detail-title">
               <h3>{{ detail.name || '未命名商品' }}</h3>
+              <!-- 归属：管理员看全平台商品，店铺与商家账号要能一眼确认 -->
+              <div v-if="detailShopName" class="detail-shop">
+                <span class="detail-shop-label">所属店铺</span>
+                <span class="detail-shop-name">{{ detailShopName }}</span>
+                <span v-if="detailShopAccount" class="detail-shop-account">
+                  账号 {{ detailShopAccount }}
+                </span>
+              </div>
               <p class="detail-no">
                 <span class="detail-no-label">商品编号</span>
-                {{ detail.productId || '-' }}
+                <span class="detail-no-value">{{ detail.productId || '-' }}</span>
+                <button
+                  v-if="detail.productId"
+                  type="button"
+                  class="detail-no-copy"
+                  title="复制商品编号"
+                  @click="copyProductId"
+                >复制</button>
               </p>
               <div class="detail-price-row">
                 <span class="detail-price">
                   <i class="detail-price-symbol">¥</i>{{ formatMoney(detail.price) }}
+                </span>
+                <!-- 划线价：有原价时旁边给出对比 -->
+                <span v-if="detailOriginalPrice" class="detail-origin-price">
+                  ¥{{ formatMoney(detailOriginalPrice) }}
                 </span>
                 <!-- 有规格时把价格区间点出来，避免只看主价误判 -->
                 <span
@@ -1924,11 +2029,19 @@ onUnmounted(() => {
                   规格价 {{ formatMoney(specPriceRange.min) }} ~ {{ formatMoney(specPriceRange.max) }}
                 </span>
               </div>
-              <!-- 概览指标：库存 / 状况 / 上架状态一眼可见，不用滚到基本信息 -->
+              <!-- 概览指标：库存 / 货值 / 毛利率 / 状况 / 上架状态，不用滚到基本信息 -->
               <div class="detail-metrics">
                 <span class="metric" :class="'is-' + stockLevel(detail.stock)">
                   <em>库存</em>
                   <b>{{ detail.stock ?? 0 }}</b>
+                </span>
+                <span class="metric">
+                  <em>库存货值</em>
+                  <b>¥{{ formatMoney(detailStockValue) }}</b>
+                </span>
+                <span v-if="detailMargin > 0" class="metric is-margin">
+                  <em>毛利率</em>
+                  <b>{{ detailMargin }}%</b>
                 </span>
                 <span class="metric">
                   <em>状况</em>
@@ -1995,7 +2108,13 @@ onUnmounted(() => {
                 </div>
                 <div class="spec-info">
                   <p class="spec-name" :title="spec.name">{{ spec.name || '未命名规格' }}</p>
-                  <p class="spec-price">¥{{ formatMoney(spec.price) }}</p>
+                  <p class="spec-price">
+                    ¥{{ formatMoney(spec.price) }}
+                    <del
+                      v-if="Number(spec.originalPrice) > Number(spec.price)"
+                      class="spec-origin-price"
+                    >¥{{ formatMoney(spec.originalPrice) }}</del>
+                  </p>
                   <div class="spec-stock">
                     <span class="stock-label">库存</span>
                     <b>{{ spec.stock ?? 0 }}</b>
@@ -2123,8 +2242,7 @@ onUnmounted(() => {
             </div>
           </section>
 
-          <!-- ⑥ 基本信息：其余字段两列并排 -->
-          <!-- 商品评价：均分 + 好评率 + 最近评价列表（公开接口，按商品拉取） -->
+          <!-- ⑥ 商品评价：均分 + 好评率 + 最近评价列表（公开接口，按商品拉取） -->
           <section data-section="reviews" class="detail-section">
             <div class="section-head">
               <span class="section-bar"></span>
@@ -2191,15 +2309,7 @@ onUnmounted(() => {
                 :label="row.label"
                 :span="row.span"
               >
-                <template v-if="row.isCondition">
-                  <el-tag :type="getCondition(detail[row.key]).type" effect="light" size="small">
-                    {{ getCondition(detail[row.key]).label }}
-                  </el-tag>
-                </template>
-                <template v-else-if="row.isPrice">
-                  <span class="price-text">¥{{ formatMoney(row.value) }}</span>
-                </template>
-                <template v-else>{{ row.value }}</template>
+                <span>{{ row.value }}</span>
               </el-descriptions-item>
             </el-descriptions>
           </section>
@@ -2227,6 +2337,20 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  /* 撑满主内容区：详情页据此把内容铺满高度，不在卡片底部留白 */
+  height: 100%;
+}
+
+/* 商品详情整页：卡片占满可用高度，内容区跟随卡片一起铺满 */
+.detail-subpage {
+  flex: 1;
+  min-height: 0;
+}
+
+.detail-subpage :deep(.subpage-body) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
 /* ===== 搜索栏 ===== */
@@ -2473,9 +2597,10 @@ onUnmounted(() => {
 /* 内容多（规格/套餐/介绍图）时会很高，必须限高 + 内部滚动：
    不限的话弹窗会超出视口，底部「关闭」按钮被顶到屏幕外（实测 1113px > 900px 视口） */
 .detail-body {
-  /* 整页后不再是「弹窗里的滚动区」，按视口撑开：减掉顶栏 + 标签栏 + 页头 + 页脚。
+  /* 跟随卡片铺满：subpage-body 已改成纵向 flex，这里 flex:1 吃掉剩余高度，
+     不再用写死的视口差值——分辨率或页头高度一变，底部就会露白。
      仍保留自己的滚动条，分区导航的 sticky 就是相对这块滚动区算的 */
-  height: calc(100vh - 340px);
+  flex: 1;
   min-height: 240px;
   overflow-y: auto;
   overflow-x: hidden;
@@ -2613,9 +2738,18 @@ onUnmounted(() => {
   color: #16a34a;
 }
 
-/* 详情里的分区卡片：每个分区一个标题条 + 内容 */
+.metric.is-margin b {
+  color: #7c3aed;
+}
+
+/* 详情里的分区卡片：白底 + 细边框，把规格/套餐/评价/基本信息分成独立信息块 */
 .detail-section {
-  margin-bottom: 20px;
+  margin-bottom: 16px;
+  padding: 16px 18px;
+  border: 1px solid #eef2f7;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
 }
 
 .section-head {
@@ -2763,17 +2897,37 @@ onUnmounted(() => {
 .detail-header {
   display: flex;
   align-items: center;
-  gap: 18px;
-  padding: 18px 20px;
+  gap: 20px;
+  padding: 20px;
   border-radius: 14px;
   background: linear-gradient(135deg, #f4f8ff, #fdfdff 60%, #f7f2ff);
   border: 1px solid #eaf1ff;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
+}
+
+/* 封面：图片 + 右下角「第几张 / 共几张」，多图时不用先去数缩略图 */
+.detail-cover {
+  position: relative;
+  flex-shrink: 0;
+  line-height: 0;
+}
+
+.detail-cover-count {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: rgba(17, 24, 39, 0.62);
+  color: #fff;
+  font-size: var(--app-fs-xxs);
+  line-height: 1.5;
+  pointer-events: none;
 }
 
 .detail-image {
-  width: 96px;
-  height: 96px;
+  width: 112px;
+  height: 112px;
   border-radius: 12px;
   border: 1px solid #ebeef5;
   flex-shrink: 0;
@@ -2800,7 +2954,7 @@ onUnmounted(() => {
 }
 
 .detail-title h3 {
-  margin: 0 0 8px;
+  margin: 0 0 10px;
   font-size: var(--app-fs-xl);
   font-weight: 600;
   color: #1f2937;
@@ -2808,10 +2962,66 @@ onUnmounted(() => {
   word-break: break-all;
 }
 
+/* 归属店铺：标签 + 店铺名 + 商家账号 */
+.detail-shop {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: var(--app-fs-sm);
+}
+
+.detail-shop-label {
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: #eef6ff;
+  color: #2563eb;
+  font-size: var(--app-fs-xxs);
+}
+
+.detail-shop-name {
+  color: #1f2937;
+  font-weight: 600;
+}
+
+.detail-shop-account {
+  color: #8b95a7;
+  font-size: var(--app-fs-xs);
+}
+
 .detail-no {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
   margin: 0 0 10px;
   font-size: var(--app-fs-sm);
   color: #909399;
+}
+
+.detail-no-value {
+  color: #4b5563;
+  font-variant-numeric: tabular-nums;
+}
+
+.detail-no-copy {
+  appearance: none;
+  padding: 0 7px;
+  border: 1px solid #e6ecf5;
+  border-radius: 5px;
+  background: #fff;
+  color: #6b7688;
+  font-size: var(--app-fs-xxs);
+  line-height: 18px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.detail-no-copy:hover {
+  border-color: #c7dbff;
+  background: #eef4ff;
+  color: var(--app-primary);
 }
 
 .detail-no-label {
@@ -2859,6 +3069,21 @@ onUnmounted(() => {
   white-space: nowrap;
 }
 
+/* 划线价：灰字删除线，和红色现价拉开层级 */
+.detail-origin-price {
+  color: #a6b0c1;
+  font-size: var(--app-fs-sm);
+  text-decoration: line-through;
+}
+
+/* 规格卡里的划线价 */
+.spec-origin-price {
+  margin-left: 4px;
+  color: #b9c0cc;
+  font-size: var(--app-fs-xxs);
+  font-weight: 400;
+}
+
 /* ===== 规格品种：卡片网格 ===== */
 .spec-grid {
   display: grid;
@@ -2895,6 +3120,22 @@ onUnmounted(() => {
     flex-direction: column;
     align-items: flex-start;
     gap: 12px;
+    padding: 14px;
+  }
+
+  /* 窄屏封面收小，标题与指标占满宽度 */
+  .detail-cover {
+    align-self: center;
+  }
+
+  .detail-image {
+    width: 96px;
+    height: 96px;
+  }
+
+  .detail-section {
+    padding: 13px 12px;
+    border-radius: 12px;
   }
 
   .bundle-price {
