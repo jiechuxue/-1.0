@@ -75,12 +75,12 @@ export class MerchantApplicationsService {
       username: applicant.username ?? '',
       applicantName: this.displayName(applicant),
       shopName: dto.shopName,
-      // 联系人 / 实名同义（前端申请表只留「联系人」一项，接口字段为 realName）。
-      // 无论客户端传 contactName 还是 realName，都把两个字段落到同一份姓名上：
-      // 既保证管理端两栏一致，也保证审核通过后店主账号 users.realName 仍能取到，
-      // 双向兼容新旧客户端。
-      contactName: dto.contactName?.trim() || dto.realName?.trim() || '',
-      realName: dto.realName?.trim() || dto.contactName?.trim() || null,
+      creditCode: dto.creditCode ?? null,
+      shopAddress: dto.shopAddress ?? null,
+      businessLicense: dto.businessLicense ?? null,
+      // 联系人只作为「有事找谁」的联系人，不再与实名混用；老数据的 realName 保持 null
+      contactName: dto.contactName?.trim() || '',
+      realName: null,
       phone: dto.phone,
       category: dto.category,
       intro: dto.intro || null,
@@ -122,7 +122,8 @@ export class MerchantApplicationsService {
     if (query.keyword) {
       qb.andWhere(
         '(a.applicationNo LIKE :kw OR a.shopName LIKE :kw OR a.contactName LIKE :kw ' +
-          'OR a.phone LIKE :kw OR a.username LIKE :kw OR a.applicantName LIKE :kw)',
+          'OR a.phone LIKE :kw OR a.username LIKE :kw OR a.applicantName LIKE :kw ' +
+          'OR a.creditCode LIKE :kw OR a.shopAddress LIKE :kw)',
         { kw: `%${query.keyword}%` },
       );
     }

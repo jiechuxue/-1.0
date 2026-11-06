@@ -4,7 +4,6 @@ import {
   IsOptional,
   IsString,
   MaxLength,
-  MinLength,
   Matches,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
@@ -28,7 +27,7 @@ export class CreateMerchantApplicationDto {
   shopName: string;
 
   @ApiPropertyOptional({
-    description: '联系人姓名（与实名同义；前端「联系人」一项走 realName 字段，缺省时服务端用实名顶上）',
+    description: '联系人姓名（只用于日常联系，不再作为实名）',
     example: '张三',
   })
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
@@ -37,19 +36,40 @@ export class CreateMerchantApplicationDto {
   @MaxLength(20, { message: '联系人最多 20 个字' })
   contactName?: string;
 
-  @ApiPropertyOptional({
-    description: '实名（开店主体本人；前端不再单独收集，不传时服务端用联系人顶上）',
-    example: '张三',
+  @ApiProperty({
+    description: '统一社会信用代码（18 位，营业执照上的代码）',
+    example: '91330106MA2B7XYZ1K',
+  })
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim().toUpperCase() : value,
+  )
+  // 新客户端（Web）必填，老客户端（手机端）尚未收集时允许缺省
+  @IsOptional()
+  @IsString()
+  @Matches(/^[0-9A-Z]{18}$/, {
+    message: '统一社会信用代码为 18 位字母或数字',
+  })
+  creditCode?: string;
+
+  @ApiProperty({
+    description: '店铺地址（省市区 + 详细地址）',
+    example: '浙江省杭州市西湖区文三路 90 号',
   })
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsOptional()
-  @IsString({ message: '请填写实名' })
-  @MinLength(2, { message: '实名至少 2 个字' })
-  @MaxLength(20, { message: '实名最多 20 个字' })
-  @Matches(/^[\u4e00-\u9fa5a-zA-Z·\s]+$/, {
-    message: '实名请填写中文或英文真实姓名',
+  @IsString()
+  @MaxLength(200, { message: '店铺地址最多 200 个字' })
+  shopAddress?: string;
+
+  @ApiProperty({
+    description: '营业执照图片地址（上传后返回的完整 URL）',
+    example: 'http://127.0.0.1:3000/uploads/license-01.jpg',
   })
-  realName?: string;
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  businessLicense?: string;
 
   @ApiProperty({ description: '联系电话（11 位手机号）', example: '13800138000' })
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))

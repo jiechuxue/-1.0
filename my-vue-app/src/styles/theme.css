@@ -1,10 +1,10 @@
 /* ============================================================================
-   MERA 商家管理系统 · 统一设计体系
+   MERA 商家管理系统 · 白蓝设计体系
    ----------------------------------------------------------------------------
-   登录/注册页是本项目最早成型的视觉基准：深靛蓝 #001529 打底、亮蓝
-   #409eff → #2f80ed 作主色、暖橙作点缀，配大圆角与精细光晕。本文件把这套
-   语言抽成可复用的 token，并接管 Element Plus 的默认样式，使内页（工作台 /
-   商品 / 订单）与布局壳和认证页保持同一视觉体系。
+   以「白底 + 蓝调」为核心：大面积白色表面、冷白蓝页面底色、宝蓝主色，
+   侧栏与顶栏同样保持白色，只用蓝色高亮、细描边和极淡光晕分层。
+   本文件把语言抽成可复用的 token，并接管 Element Plus 的默认样式，使内页
+   （工作台 / 商品 / 订单）与布局壳、认证页保持同一视觉体系。
 
    引入顺序很关键：必须在 element-plus/dist/index.css 之后，才能覆盖它的
    根变量（同为 :root 选择器时，后加载者胜）。见 main.js。
@@ -14,34 +14,36 @@
    1. 设计 token
    ------------------------------------------------------------------------ */
 :root {
-  /* ---- 品牌 ---- */
-  --c-brand: #2f80ed;
-  --c-brand-hover: #1e6bd6;
-  --c-brand-bright: #409eff;
-  --c-brand-glow: rgba(47, 128, 237, 0.26);
-  --c-brand-ring: rgba(47, 128, 237, 0.14);
-  --c-ink: #001529;
-  --c-ink-2: #1f3a5f;
-  --c-accent: #ffb86c;
-  --c-accent-soft: #fff4e5;
+  /* ---- 品牌（宝蓝，白底上的唯一主强调色） ---- */
+  --c-brand: #2563eb;
+  --c-brand-hover: #1d4ed8;
+  --c-brand-bright: #3b82f6;
+  --c-brand-glow: rgba(37, 99, 235, 0.22);
+  --c-brand-ring: rgba(37, 99, 235, 0.12);
+  --c-ink: #0f2b52;
+  --c-ink-2: #1c3d6b;
+  /* 点缀色收进蓝色系，保证整站只有「白 + 蓝」两种主调 */
+  --c-accent: #7aa7ff;
+  --c-accent-soft: #eaf1ff;
 
   /* 品牌浅色阶（图标底、选中底、浅色块） */
-  --c-brand-50: #f4f8ff;
-  --c-brand-100: #e9f1fe;
-  --c-brand-200: #d6e6fd;
+  --c-brand-50: #eef4fe;
+  --c-brand-100: #e2edfe;
+  --c-brand-200: #d2e3ff;
 
   /* ---- 文字 ---- */
-  --t-1: #16233a;
-  --t-2: #46586e;
-  --t-3: #7d8b9e;
-  --t-4: #a9b5c4;
+  --t-1: #10203a;
+  --t-2: #44546c;
+  --t-3: #7a88a0;
+  --t-4: #a8b4c8;
 
   /* ---- 背景 / 表面 / 描边 ---- */
-  --bg: #f3f6fb;
-  --bg-soft: #f7fafd;
+  /* 白不等于纯白：整体压一档亮度，大块区域用带蓝灰的柔白，减少刺眼感 */
+  --bg: #edf2f9;
+  --bg-soft: #f5f9fe;
   --surface: #ffffff;
-  --line: #e6ecf5;
-  --line-soft: #f0f4fa;
+  --line: #e0e8f4;
+  --line-soft: #edf3fa;
 
   /* ---- 圆角 ---- */
   --r-xs: 6px;
@@ -50,12 +52,12 @@
   --r-lg: 18px;
   --r-xl: 24px;
 
-  /* ---- 阴影（带蓝调，比纯黑更透气） ---- */
-  --sh-xs: 0 1px 2px rgba(16, 42, 74, 0.05);
-  --sh-sm: 0 2px 8px rgba(16, 42, 74, 0.055), 0 1px 2px rgba(16, 42, 74, 0.04);
-  --sh-md: 0 8px 24px rgba(16, 42, 74, 0.075), 0 2px 6px rgba(16, 42, 74, 0.04);
-  --sh-lg: 0 18px 44px rgba(16, 42, 74, 0.12), 0 4px 12px rgba(16, 42, 74, 0.05);
-  --sh-brand: 0 6px 16px rgba(47, 128, 237, 0.26);
+  /* ---- 阴影（冷蓝调，白底上轻而透） ---- */
+  --sh-xs: 0 1px 2px rgba(21, 46, 84, 0.04);
+  --sh-sm: 0 2px 10px rgba(21, 46, 84, 0.05), 0 1px 2px rgba(21, 46, 84, 0.03);
+  --sh-md: 0 10px 26px rgba(21, 46, 84, 0.07), 0 2px 6px rgba(21, 46, 84, 0.035);
+  --sh-lg: 0 20px 48px rgba(21, 46, 84, 0.11), 0 4px 12px rgba(21, 46, 84, 0.045);
+  --sh-brand: 0 6px 16px rgba(37, 99, 235, 0.24);
 
   /* ---- 语义色 ---- */
   --c-success: #2fa84f;
@@ -74,12 +76,12 @@
 :root {
   /* 主色 */
   --el-color-primary: var(--c-brand);
-  --el-color-primary-light-3: #6da6f2;
-  --el-color-primary-light-5: #97c0f6;
-  --el-color-primary-light-7: #c1d9fa;
-  --el-color-primary-light-8: #d5e6fb;
-  --el-color-primary-light-9: #eaf2fd;
-  --el-color-primary-dark-2: #2666be;
+  --el-color-primary-light-3: #6692f1;
+  --el-color-primary-light-5: #92b1f5;
+  --el-color-primary-light-7: #bed0f9;
+  --el-color-primary-light-8: #d3e0fb;
+  --el-color-primary-light-9: #e9effd;
+  --el-color-primary-dark-2: #1e4fbc;
 
   /* 成功 */
   --el-color-success: var(--c-success);
@@ -139,7 +141,7 @@
   --el-border-color-light: var(--line);
   --el-border-color-lighter: var(--line-soft);
   --el-border-color-extra-light: #f6f9fd;
-  --el-border-color-hover: #cdddf2;
+  --el-border-color-hover: #bcd0ec;
 
   /* 填充 */
   --el-fill-color: #f5f8fc;
@@ -181,7 +183,7 @@
   --el-table-row-hover-bg-color: var(--c-brand-50);
   --el-table-current-row-bg-color: var(--c-brand-100);
   --el-table-expanded-cell-bg-color: var(--bg-soft);
-  --el-table-fixed-box-shadow: -6px 0 12px -6px rgba(16, 42, 74, 0.1);
+  --el-table-fixed-box-shadow: -6px 0 12px -6px rgba(21, 46, 84, 0.09);
 
   /* 分页 */
   --el-pagination-font-size: calc(13px * var(--fs-scale));
@@ -286,17 +288,17 @@ html[data-fs] .el-table .cell {
 }
 
 .el-button--primary:not(.is-link):not(.is-text):not(.is-plain) {
-  box-shadow: 0 2px 6px rgba(47, 128, 237, 0.22);
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.2);
 }
 
 .el-button--primary:not(.is-link):not(.is-text):not(.is-plain):hover {
-  box-shadow: 0 4px 12px rgba(47, 128, 237, 0.3);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
   transform: translateY(-1px);
 }
 
 .el-button--primary:not(.is-link):not(.is-text):not(.is-plain):active {
   transform: translateY(0);
-  box-shadow: 0 2px 6px rgba(47, 128, 237, 0.22);
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.2);
 }
 
 .el-button--success:not(.is-link):not(.is-text):not(.is-plain) {
@@ -366,7 +368,7 @@ html[data-fs] .el-table .cell {
 
 .el-input__wrapper:hover,
 .el-textarea__inner:hover {
-  box-shadow: 0 0 0 1px #cdddf2 inset;
+  box-shadow: 0 0 0 1px #bcd0ec inset;
 }
 
 .el-input__wrapper.is-focus,
@@ -388,7 +390,7 @@ html[data-fs] .el-table .cell {
 }
 
 .el-select__wrapper:hover {
-  box-shadow: 0 0 0 1px #cdddf2 inset;
+  box-shadow: 0 0 0 1px #bcd0ec inset;
 }
 
 .el-select__wrapper.is-focused {
@@ -476,7 +478,7 @@ html[data-fs] .el-table .cell {
 
 /* 表头：浅底、无竖线、底部一条实线 */
 .el-table th.el-table__cell {
-  background: var(--bg-soft);
+  background: var(--c-brand-50);
   font-weight: 600;
   font-size: calc(13px * var(--fs-scale));
   color: var(--t-2);
@@ -556,7 +558,7 @@ html[data-fs] .el-table .cell {
 .el-pagination .el-pager li.is-active {
   background: var(--c-brand);
   color: #fff;
-  box-shadow: 0 2px 6px rgba(47, 128, 237, 0.28);
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.26);
 }
 
 .el-pagination__total,
@@ -702,7 +704,8 @@ html[data-fs] .el-table .cell {
 .page-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  /* 统一标准：标题块与右侧操作区都按顶部基线对齐，各页标题不会上下错位 */
+  align-items: flex-start;
   justify-content: space-between;
   gap: 14px;
   margin-bottom: 18px;

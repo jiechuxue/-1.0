@@ -55,19 +55,38 @@ const selectedCoupon = computed(
 )
 
 /**
- * 优惠券的作用基数 = **第一笔订单**的商品金额。
+ * 结算清单按商家分组：同一商家勾选的商品（含套餐展开出来的多个产品）
+ * 合并成一笔订单（后端按 items 明细落库）；不同商家各自一笔 ——
+ * 订单表只有一个 merchantId 列，跨商家混进一笔会把别的商家商品划到第一家。
+ */
+const checkoutGroups = computed(() => {
+  const groups = new Map<string, any[]>()
+  for (const item of checkout.items) {
+    const key = String(item.merchantId ?? '')
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key)!.push(item)
+  }
+  return [...groups.values()]
+})
+
+/**
+ * 优惠券的作用基数 = **第一组订单**的商品金额。
  *
  * 后端一张券只能在**一笔订单**的创建事务内核销（同一个 couponId 传给第二笔会 400），
- * 所以提交时券只挂在 items[0] 上（见 submitOrder 里的 `index === 0`）。
- * 既然只有第一笔能享受，门槛与抵扣额就必须按这一笔算，不能按全部商品的总额算：
+ * 所以提交时券只挂在第一组订单上（见 submitOrder 里的 `index === 0`）。
+ * 既然只有第一组能享受，门槛与抵扣额就必须按这一组算，不能按全部商品的总额算：
  *   · 两件各 100 元 + 8 折券 —— 按总额算显示「优惠 40 / 应付 160」，
- *     实际第一笔只减 20、第二笔原价，实付 180，凭空多收 20 元；
- *   · 满 200 减 20 的券 —— 总额够门槛、第一笔只有 100，后端直接拒。
+ *     实际第一组只减 20、第二组原价，实付 180，凭空多收 20 元；
+ *   · 满 200 减 20 的券 —— 总额够门槛、第一组只有 100，后端直接拒。
+ * 套餐（同一商家的一笔订单）里的多个产品全部计入这一组，券照常抵扣整笔订单。
  */
 const couponBaseAmount = computed(() => {
-  const first = checkout.items[0]
-  if (!first) return 0
-  const amount = (Number(first.price) || 0) * (Number(first.quantity) || 0)
+  const group = checkoutGroups.value[0]
+  if (!group) return 0
+  const amount = group.reduce(
+    (sum, item) => sum + (Number(item.price) || 0) * (Number(item.quantity) || 0),
+    0
+  )
   return Math.round(amount * 100) / 100
 })
 
@@ -279,36 +298,47 @@ const submitOrder = async () => {
   }
 
   submitting.value = true
-  const succeeded: { item: any; order: any }[] = []
-  const failed: { item: any; reason: string }[] = []
+  const succeeded: { items: any[]; order: any }[] = []
+  const failed: { items: any[]; reason: string }[] = []
 
-  // 逐笔串行创建：Promise.all 一旦某一笔失败，其余已成功的订单无法回收，
-  // 且购物车清理会连带失败，因此改为串行并精确记录成功项。
+  // 逐组串行创建：Promise.all 一旦某一组失败，成功那几组的购物车清理会连带失败，
+  // 因此改为串行并精确记录成功项。
   //
   // 优惠券说明：后端一张券只能在**一笔订单**的创建事务内核销（标记 used），
   // 同一张 couponId 传给多笔单，第二笔会因券状态已变 400。所以券只挂到
-  // **第一笔**订单上（抵扣体现在那笔的 totalAmount），整体合计即「总价 − 抵扣」。
-  for (const [index, item] of checkout.items.entries()) {
+  // **第一组**订单上（抵扣体现在那笔的 totalAmount），整体合计即「总价 − 抵扣」。
+  for (const [index, list] of checkoutGroups.value.entries()) {
+    const first = list[0]
     try {
       const res = await createOrder({
         userId,
-        merchantId: item.merchantId,
-        productId: item.productId,
-        productName: item.productName,
-        productNo: item.productNo,
-        specName: item.specName || '',
-        price: item.price,
-        quantity: item.quantity,
+        merchantId: first.merchantId,
+        // 订单表的兼容列取第一条明细（后端同样用 items[0] 回填这几列）
+        productId: first.productId,
+        productName: first.productName,
+        productNo: first.productNo,
+        specName: first.specName || '',
+        price: first.price,
+        quantity: first.quantity,
+        // 同一商家的整组商品（套餐展开的多个产品也在内）一起提交 → 落成一笔订单的多条明细
+        items: list.map((item) => ({
+          productId: item.productId,
+          productName: item.productName,
+          productNo: item.productNo,
+          specName: item.specName || '',
+          price: item.price,
+          quantity: item.quantity,
+        })),
         addressId: address.id,
-        // 选中的优惠券（user_coupons.id）只在第一笔订单上应用
+        // 选中的优惠券（user_coupons.id）只在第一组订单上应用
         ...(index === 0 && selectedCoupon.value ? { couponId: selectedCoupon.value.id } : {}),
         // 后端订单表没有独立地址快照列，把地址写进备注，避免地址被改后订单无处可查
         remark: [checkout.remark.trim(), `收货：${addressSnapshot}`].filter(Boolean).join(' | '),
       })
-      succeeded.push({ item, order: res.data })
+      succeeded.push({ items: list, order: res.data })
     } catch (err: any) {
       failed.push({
-        item,
+        items: list,
         reason: err?.message || err?.response?.data?.message || '下单失败',
       })
     }
@@ -316,12 +346,10 @@ const submitOrder = async () => {
 
   // 只清理「下单成功」的购物车项，失败的留在购物车等用户重试
   if (checkout.source === 'cart' && succeeded.length) {
-    const results = await Promise.allSettled(
-      succeeded
-        .map((s) => s.item.cartId)
-        .filter((id): id is number => id != null)
-        .map((id) => removeCartItem(id))
-    )
+    const cartIds = succeeded
+      .flatMap((s) => s.items.map((item) => item.cartId))
+      .filter((id): id is number => id != null)
+    const results = await Promise.allSettled(cartIds.map((id) => removeCartItem(id)))
     const cartFailCount = results.filter((r) => r.status === 'rejected').length
     if (cartFailCount) {
       ElMessage.warning(`有 ${cartFailCount} 件商品未能从购物车移除，请稍后在购物车手动清理`)
@@ -337,7 +365,7 @@ const submitOrder = async () => {
 
   if (failed.length) {
     // 部分失败：保留失败项继续编辑，不跳转，用户可直接重试
-    checkout.replaceItems(failed.map((f) => f.item))
+    checkout.replaceItems(failed.flatMap((f) => f.items))
     ElMessage.warning(
       `已成功提交 ${succeeded.length} 笔订单，${failed.length} 笔失败（${failed[0].reason}），请重试`
     )
@@ -345,7 +373,11 @@ const submitOrder = async () => {
   }
 
   checkout.clear()
-  ElMessage.success(`下单成功，共 ${succeeded.length} 笔订单，即将前往支付`)
+  ElMessage.success(
+    succeeded.length === 1
+      ? '下单成功，即将前往支付'
+      : `下单成功，共 ${succeeded.length} 笔订单，即将前往支付`
+  )
   // 落进支付的收银台，而不是直接甩回订单列表：ids 逗号分隔，由支付页逐笔拉取
   const ids = succeeded.map((s) => s.order?.id).filter((id): id is number => id != null)
   router.replace({ path: '/payment', query: { ids: ids.join(',') } })
@@ -587,10 +619,10 @@ onMounted(async () => {
               </dd>
               <dd v-else class="coupon-choose">无可用</dd>
             </button>
-            <!-- 券只能核销在一笔订单上，多件商品时只抵扣第一笔 —— 不说清楚，
-                 用户会以为「选了券却没减够」是系统吞了钱 -->
-            <p v-if="selectedCoupon && discount > 0 && checkout.items.length > 1" class="coupon-note">
-              优惠券仅抵扣第一笔订单（本单共 {{ checkout.items.length }} 笔）
+            <!-- 券只能核销在一笔订单上；跨商家会拆成多笔，只抵扣第一笔 ——
+                 不说清楚，用户会以为「选了券却没减够」是系统吞了钱 -->
+            <p v-if="selectedCoupon && discount > 0 && checkoutGroups.length > 1" class="coupon-note">
+              优惠券仅抵扣第一笔订单（本单共 {{ checkoutGroups.length }} 笔）
             </p>
             <div v-if="discount > 0" class="summary-row">
               <dt>优惠抵扣</dt>

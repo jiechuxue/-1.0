@@ -20,6 +20,11 @@ import { Search, Refresh, View, InfoFilled, ChatDotRound } from '@element-plus/i
 import { formatTime } from '@/utils/format'
 import { loadPageSize, savePageSize } from '@/utils/tablePrefs'
 import { resolveImage } from '@/utils/image'
+import SubPage from '@/components/SubPage.vue'
+import { useSubPage } from '@/composables/useSubPage'
+
+// 详情 / 处置是同一路由下的一层页面（?panel=detail|reply&id=xx），不再是弹窗
+const { panel, panelId, openPanel, switchPanel, closePanel } = useSubPage()
 
 /* ========== 字典（与后端 FEEDBACK_TYPES / FEEDBACK_STATUS 一一对应） ========== */
 const TYPE_LABEL = {
@@ -112,17 +117,15 @@ const handleCurrentChange = (page) => {
 }
 
 /* ========== 详情 ========== */
-const detailVisible = ref(false)
 const detailData = ref(null)
 const detailLoading = ref(false)
 
-const handleView = async (row) => {
-  detailData.value = { ...row }
-  detailVisible.value = true
+const loadDetail = async (id, fallback = null) => {
+  if (fallback) detailData.value = { ...fallback }
   detailLoading.value = true
   try {
-    const res = await getFeedbackDetail(row.id)
-    if (res) detailData.value = { ...row, ...res }
+    const res = await getFeedbackDetail(id)
+    if (res) detailData.value = { ...(fallback || {}), ...res }
   } catch (e) {
     // 详情拉取失败就沿用列表快照，不打断查看
   } finally {
@@ -130,8 +133,13 @@ const handleView = async (row) => {
   }
 }
 
+const handleView = (row) => {
+  detailData.value = { ...row }
+  openPanel('detail', { id: row.id })
+  loadDetail(row.id, row)
+}
+
 /* ========== 处置（标记处理中 / 回复并结案） ========== */
-const replyVisible = ref(false)
 const replying = ref(false)
 const replyFormRef = ref()
 const replyForm = reactive({
@@ -163,8 +171,8 @@ const openReply = (row, status = 'done') => {
   replyForm.status = status
   // 已有回复（processing 阶段留过话）就带出来，方便补充后结案
   replyForm.reply = row.reply || ''
-  replyVisible.value = true
-  // destroy-on-close 下规则里的 status 判断要等表单挂载后再清一次校验态
+  // 处置总是从详情页进来，完成后也回详情，返回键同样回详情
+  switchPanel('reply', { id: row.id })
   replyFormRef.value?.clearValidate?.()
 }
 
@@ -188,13 +196,14 @@ const submitReply = async () => {
     ElMessage.success(
       replyForm.status === 'done' ? '已回复并结案' : '已标记为处理中'
     )
-    replyVisible.value = false
     await fetchList()
-    // 详情弹窗开着的话同步刷新，免得还显示旧状态
-    if (detailVisible.value && detailData.value?.id === id) {
+    // 详情页存着同一条就同步刷新，免得还显示旧状态
+    if (detailData.value?.id === id) {
       const fresh = await getFeedbackDetail(id).catch(() => null)
       if (fresh) detailData.value = { ...detailData.value, ...fresh }
     }
+    // 处置完回到详情页（处置从详情进入，原路返回最顺）
+    await switchPanel('detail', { id })
   } catch (e) {
     // 错误提示已由响应拦截器统一处理
   } finally {
@@ -202,15 +211,29 @@ const submitReply = async () => {
   }
 }
 
+// 直接刷新 / 外部链接进来时按 id 复原（处置页需要先把反馈内容取回来填表单）
+const restorePanel = async () => {
+  if (!panelId.value) return
+  await loadDetail(panelId.value)
+  if (panel.value === 'reply' && detailData.value) {
+    replyForm.id = detailData.value.id
+    replyForm.content = detailData.value.content || ''
+    replyForm.contact = detailData.value.contact || ''
+    replyForm.reply = detailData.value.reply || ''
+    replyForm.status = detailData.value.status === 'processing' ? 'processing' : 'done'
+  }
+}
+
 onMounted(() => {
   fetchList()
+  restorePanel()
 })
 </script>
 
 <template>
   <div class="feedback-page">
     <!-- 搜索筛选栏 -->
-    <div class="search-bar">
+    <div v-show="!panel" class="search-bar">
       <el-form :inline="true" class="search-form">
         <el-form-item label="关键词">
           <el-input
@@ -244,7 +267,7 @@ onMounted(() => {
     </div>
 
     <!-- 数据表格 -->
-    <div class="table-panel">
+    <div v-show="!panel" class="table-panel">
       <div class="panel-header">
         <span class="panel-title">意见反馈</span>
         <div class="total-chip">反馈总数 <b>{{ total }}</b> 条</div>
@@ -332,28 +355,21 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- 详情弹窗 -->
-    <el-dialog
-      v-model="detailVisible"
-      width="640px"
-      align-center
-      destroy-on-close
-      class="fb-dialog"
+    <!-- 反馈详情（整页，不再是弹窗） -->
+    <SubPage
+      v-if="panel === 'detail'"
+      title="反馈详情"
+      :subtitle="`反馈 #${detailData?.id || '—'}`"
+      :loading="detailLoading"
+      @back="closePanel"
     >
-      <template #header>
-        <div class="dialog-header">
-          <span class="dialog-bar"></span>
-          <div class="dialog-titles">
-            <h3>反馈详情</h3>
-            <p>反馈 #{{ detailData?.id || '—' }}</p>
-          </div>
-          <el-tag v-if="detailData" :type="statusTag(detailData.status)" effect="light" size="small">
-            {{ statusLabel(detailData.status) }}
-          </el-tag>
-        </div>
+      <template #badge>
+        <el-tag v-if="detailData" :type="statusTag(detailData.status)" effect="light" size="small">
+          {{ statusLabel(detailData.status) }}
+        </el-tag>
       </template>
 
-      <div v-if="detailData" v-loading="detailLoading" class="detail-body">
+      <div v-if="detailData" class="detail-body">
         <!-- 提交人 -->
         <div class="detail-section-title">提交人</div>
         <el-descriptions :column="2" border class="detail-desc">
@@ -437,7 +453,7 @@ onMounted(() => {
       </div>
 
       <template #footer>
-        <el-button @click="detailVisible = false">关闭</el-button>
+        <el-button @click="closePanel">返回列表</el-button>
         <template v-if="detailData?.status !== 'done'">
           <el-button plain @click="openReply(detailData, 'processing')">标记处理中</el-button>
           <el-button type="primary" :icon="ChatDotRound" @click="openReply(detailData, 'done')">
@@ -445,33 +461,22 @@ onMounted(() => {
           </el-button>
         </template>
       </template>
-    </el-dialog>
+    </SubPage>
 
-    <!-- 处置弹窗 -->
-    <el-dialog
-      v-model="replyVisible"
-      width="500px"
-      align-center
-      destroy-on-close
-      class="fb-dialog"
+    <!-- 处置反馈（整页） -->
+    <SubPage
+      v-if="panel === 'reply'"
+      title="处置反馈"
+      :subtitle="`反馈 #${replyForm.id || '—'}`"
+      @back="switchPanel('detail', { id: replyForm.id })"
     >
-      <template #header>
-        <div class="dialog-header">
-          <span class="dialog-bar"></span>
-          <div class="dialog-titles">
-            <h3>处置反馈</h3>
-            <p>反馈 #{{ replyForm.id || '—' }}</p>
-          </div>
-        </div>
-      </template>
-
       <div class="quote-box">
         <p class="quote-label">买家反馈</p>
         <p class="quote-text">{{ replyForm.content || '—' }}</p>
         <p v-if="replyForm.contact" class="quote-meta">联系方式：{{ replyForm.contact }}</p>
       </div>
 
-      <el-form ref="replyFormRef" :model="replyForm" :rules="replyRules" label-width="88px">
+      <el-form ref="replyFormRef" :model="replyForm" :rules="replyRules" label-width="88px" class="reply-form">
         <el-form-item label="处置结果">
           <el-radio-group v-model="replyForm.status" @change="onStatusChange">
             <el-radio-button value="processing">标记处理中</el-radio-button>
@@ -501,12 +506,12 @@ onMounted(() => {
       </div>
 
       <template #footer>
-        <el-button @click="replyVisible = false">取消</el-button>
+        <el-button @click="switchPanel('detail', { id: replyForm.id })">取消</el-button>
         <el-button type="primary" :loading="replying" @click="submitReply">
           {{ replyForm.status === 'done' ? '确认回复并结案' : '确认标记处理中' }}
         </el-button>
       </template>
-    </el-dialog>
+    </SubPage>
   </div>
 </template>
 
@@ -544,25 +549,10 @@ onMounted(() => {
 }
 
 .panel-title {
-  font-size: var(--app-fs-lg);
+  font-size: var(--app-fs-md);
   font-weight: 600;
-  color: #303133;
-  position: relative;
-  padding-left: 10px;
+  color: var(--app-text);
 }
-
-.panel-title::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 3px;
-  height: 16px;
-  border-radius: 2px;
-  background: linear-gradient(180deg, #4facfe, #2f80ed);
-}
-
 :deep(.el-table) {
   border-radius: 8px;
   overflow: hidden;
@@ -648,42 +638,7 @@ onMounted(() => {
 
 /* ===== 弹窗通用 ===== */
 .detail-body {
-  max-height: 62vh;
-  overflow-y: auto;
-  padding-right: 4px;
-}
-
-.dialog-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.dialog-bar {
-  width: 4px;
-  height: 34px;
-  border-radius: 2px;
-  background: linear-gradient(180deg, #409eff, #2563eb);
-  flex-shrink: 0;
-}
-
-.dialog-titles {
-  flex: 1;
   min-width: 0;
-}
-
-.dialog-titles h3 {
-  margin: 0 0 4px;
-  font-size: var(--app-fs-lg);
-  font-weight: 600;
-  color: #1f2937;
-}
-
-.dialog-titles p {
-  margin: 0;
-  font-size: var(--app-fs-xs);
-  color: #909399;
-  line-height: 1.4;
 }
 
 .detail-section-title {
@@ -770,6 +725,12 @@ onMounted(() => {
 }
 
 /* 处置弹窗里的买家原文引用 */
+.quote-box,
+.reply-form,
+.reply-notice {
+  max-width: 640px;
+}
+
 .quote-box {
   margin-bottom: 16px;
   padding: 10px 12px;

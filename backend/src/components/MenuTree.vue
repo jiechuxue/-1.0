@@ -61,16 +61,16 @@ defineProps({
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  margin-left: 8px;
-  padding: 0 5px;
+  min-width: 20px;
+  height: 20px;
+  margin-left: 9px;
+  padding: 0 6px;
   border-radius: 999px;
   background: #f03e3e;
   color: #fff;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  line-height: 18px;
+  line-height: 20px;
   vertical-align: middle;
 }
 </style>

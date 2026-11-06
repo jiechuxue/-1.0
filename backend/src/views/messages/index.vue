@@ -26,8 +26,13 @@ import {
 import { sendNotice, getNoticeHistory } from '@/api/announcement'
 import { unreadTotal, refreshMessageUnread } from '@/utils/messageUnread'
 import { toBackgroundUrl } from '@/utils/image'
+import SubPage from '@/components/SubPage.vue'
+import { useSubPage } from '@/composables/useSubPage'
 
 const route = useRoute()
+
+// AI 对话是同一路由下的一层页面（?tab=chat&panel=ai&id=用户id），不再是弹窗
+const { panel, panelId, openPanel, closePanel } = useSubPage()
 
 /* ---------- 当前是哪个二级页 ---------- */
 const TAB_CHAT = 'chat'
@@ -51,10 +56,9 @@ const conversations = ref([])
 const activeUserId = ref(null)
 // 转人工之后的真人会话（服务端已切好，见 api.getAdminHistory）。聊天框只渲染这一段。
 const messages = ref([])
-// 转人工之前买家与 AI 的问答：只在「查看AI聊天」弹窗里展示，不混进人工聊天框
+// 转人工之前买家与 AI 的问答：只在「AI 对话」页里展示，不混进人工聊天框
 const aiMessages = ref([])
-const aiDialogVisible = ref(false)
-// 转人工的时间点：弹窗里标一句「XX 转人工」，让 AI 对话有个明确的收尾
+// 转人工的时间点：AI 对话页里标一句「XX 转人工」，让这段记录有个明确的收尾
 const handoffAt = ref(null)
 const draft = ref('')
 const loadingList = ref(false)
@@ -271,31 +275,38 @@ const openConversation = async (userId) => {
   activeUserId.value = userId
   draft.value = ''
   messages.value = []
-  // AI 对话也跟着换人清空，且顺手关掉弹窗 ——
-  // 否则会停在弹窗里读到上一位买家的对话
+  // AI 对话也跟着换人清空；若正停在 AI 对话页，先退回会话页，
+  // 否则会停在页面上读到上一位买家的记录
   aiMessages.value = []
   handoffAt.value = null
-  aiDialogVisible.value = false
+  if (panel.value === 'ai' && Number(panelId.value) !== Number(userId)) await closePanel()
   chatSign.value = null
   if (isNarrow.value) await markReadFor(userId) // 窄屏下列表被聊天窗盖住，打开即已读
   await loadMessages(userId)
   if (activeUserId.value === userId) await markReadFor(userId)
 }
 
-// 「查看AI聊天」：数据在 loadMessages 时已随会话一起取回，点开直接用，不再请求
-const openAiDialog = () => {
+// 「查看 AI 对话」：数据在 loadMessages 时已随会话一起取回，点开直接用，不再请求
+const openAiDialog = async () => {
   if (!activeConv.value) return
-  aiDialogVisible.value = true
+  await openPanel('ai', { id: activeUserId.value })
+  await nextTick()
+  scrollAiToBottom()
 }
 
 /**
- * 弹窗打开动画结束后滚到最后一条。
- * 用 el-dialog 的 @opened 而不是 nextTick：destroy-on-close + append-to-body 时
- * nextTick 那一刻弹窗 DOM 还没挂上，取到的 ref 是 null。
+ * AI 对话页滚到最后一条。
+ * 页面刚挂上是空容器（数据在渲染后才有高度），所以 nextTick 里再补一帧。
  */
 const scrollAiToBottom = () => {
   const el = aiBodyRef.value
-  if (el) el.scrollTop = el.scrollHeight
+  if (!el) return
+  el.scrollTop = el.scrollHeight
+  // 气泡高度受字体与换行影响，下一帧再校一次，避免停在倒数第二条
+  requestAnimationFrame(() => {
+    const box = aiBodyRef.value
+    if (box) box.scrollTop = box.scrollHeight
+  })
 }
 
 const doSend = async () => {
@@ -401,12 +412,23 @@ const ensureChatReady = async () => {
   }
 }
 
+// 直接刷新 / 外部链接进来时复原 AI 对话页：先把会话列表拉回来，再选中 URL 上那个买家
+const restoreAiPanel = async () => {
+  const uid = Number(panelId.value)
+  if (!uid) return
+  if (!conversations.value.length) await loadConversations()
+  if (Number(activeUserId.value) !== uid) await openConversation(uid)
+  await nextTick()
+  scrollAiToBottom()
+}
+
 onMounted(async () => {
   onResize()
   window.addEventListener('resize', onResize)
   // 两个二级菜单共用这一页：只加载当前这一侧，另一侧等切过去再用
   if (isChatTab.value) {
-    await ensureChatReady()
+    if (panel.value === 'ai') await restoreAiPanel()
+    else await ensureChatReady()
   } else {
     loadNoticeHistory()
   }
@@ -438,7 +460,8 @@ onUnmounted(() => {
 
 <template>
   <div class="mc-page">
-    <header class="mc-head">
+    <!-- 页头：AI 对话整页打开时一起让位（否则会出现「客服会话」标题压在上面） -->
+    <header v-show="panel !== 'ai'" class="mc-head">
       <div class="mc-head__main">
         <h1>{{ headTitle }}</h1>
         <p class="mc-head__desc">{{ headDesc }}</p>
@@ -461,7 +484,7 @@ onUnmounted(() => {
     </header>
 
     <!-- ===== 客服会话（?tab=chat）===== -->
-    <div v-if="isChatTab" class="chat-shell">
+    <div v-if="isChatTab" v-show="panel !== 'ai'" class="chat-shell">
       <aside v-show="!isNarrow || !activeUserId" class="conv-pane">
         <div class="pane-head">
           <span class="pane-title">买家会话</span>
@@ -675,19 +698,16 @@ onUnmounted(() => {
       </section>
     </div>
 
-    <!-- ===== AI 对话弹窗（客服会话）=====
+    <!-- ===== AI 对话（客服会话）· 整页 =====
          买家转人工之前的那段问答全在这里，只读：改不了也发不了，
          避免管理员一不小心把「补一句」发成了买家可见的回复。
-         ⚠ 位置在「通知公告」那段 v-else 之后：弹窗插在两个分支中间会把
+         ⚠ 位置在「通知公告」那段 v-else 之后：插在两个分支中间会把
            v-if / v-else 拆散，Vue 编译期直接报 "v-else has no adjacent v-if"。 -->
-    <el-dialog
-      v-model="aiDialogVisible"
-      :title="`${activeConv?.name || '买家'} · 与 AI 客服的对话`"
-      width="min(600px, 92vw)"
-      top="8vh"
-      append-to-body
-      destroy-on-close
-      @opened="scrollAiToBottom"
+    <SubPage
+      v-if="panel === 'ai'"
+      title="与 AI 客服的对话"
+      :subtitle="activeConv?.name ? `买家：${activeConv.name}` : ''"
+      @back="closePanel"
     >
       <p class="ai-dialog__meta">
         <el-icon><Cpu /></el-icon>
@@ -737,11 +757,11 @@ onUnmounted(() => {
 
       <template #footer>
         <span class="ai-dialog__tip">
-          这段是 AI 时代的记录，管理员回复请在上一个窗口进行
+          这段是 AI 时代的记录，管理员回复请回到会话页进行
         </span>
-        <el-button @click="aiDialogVisible = false">关闭</el-button>
+        <el-button @click="closePanel">返回会话</el-button>
       </template>
-    </el-dialog>
+    </SubPage>
   </div>
 </template>
 
@@ -1341,13 +1361,15 @@ onUnmounted(() => {
   flex-shrink: 0;
 }
 .ai-dialog__body {
-  max-height: 56vh;
+  /* 整页后不再被弹窗高度限制，按视口撑开：减掉顶栏 + 标签栏 + 页头 + 页脚 */
+  height: calc(100vh - 340px);
+  min-height: 260px;
   overflow-y: auto;
   padding: 12px;
   border: 1px solid #e4ebee;
   border-radius: 10px;
-  /* ⚠ 这里必须写具体色值：弹窗 append-to-body 挂到了 <body> 下，
-     取不到 .mc-page 上声明的 --chat-* 变量，用变量会变成透明底 */
+  /* 这一段原来是弹窗（append-to-body 挂到 body 下，取不到 .mc-page 的 --chat-* 变量），
+     现在虽然回到页面里，仍保留具体色值，免得依赖变量层级 */
   background: #f7fafd;
 }
 /* 弹窗比聊天窗窄，气泡再收一点，别一句就顶到边 */

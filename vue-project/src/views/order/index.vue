@@ -301,6 +301,12 @@ const orderList = computed(() =>
       specName: order.specName ?? '',
       price: Number(order.price) || 0,
       quantity: Number(order.quantity) || 1,
+      // 套餐/多商品订单：一笔订单里有多条明细（后端 items JSON），逐条展示用。
+      // 图片优先用快照，商品若还在就按 productId 补一张（订单表本身不存图）
+      items: (Array.isArray(order.items) ? order.items : []).map((it: any) => ({
+        ...it,
+        image: it.image || productMap.value.get(it.productId)?.image || '',
+      })),
       totalAmount: Number(order.totalAmount) || (Number(order.price) || 0) * (Number(order.quantity) || 1),
       paymentMethod: order.paymentMethod || '',
       paymentNo: order.paymentNo || '',
@@ -622,6 +628,23 @@ const goProduct = (order: any) => {
     return
   }
   router.push({ path: '/Detail', query: { id: order.productId } })
+}
+
+/* 多商品订单里每条明细各自跳对应的商品；商品被删了只提示，不白跳 */
+const goProductId = (productId?: number) => {
+  if (!productId) {
+    ElMessage.warning('该商品已不存在')
+    return
+  }
+  router.push({ path: '/Detail', query: { id: productId } })
+}
+
+/* 多商品订单默认收起其余明细：只展示第一条，点「更多 N 件商品」再展开 */
+const expandedOrderIds = ref(new Set<any>())
+const isExpanded = (orderId: any) => expandedOrderIds.value.has(orderId)
+const toggleItems = (orderId: any) => {
+  if (expandedOrderIds.value.has(orderId)) expandedOrderIds.value.delete(orderId)
+  else expandedOrderIds.value.add(orderId)
 }
 
 // round2 / goodsAmountOf / discountOf / payLabelOf 已抽到 @/utils/order（见顶部 import）
@@ -1034,7 +1057,96 @@ onMounted(async () => {
 
         <!-- 商品 -->
         <div class="order-body">
-          <div class="product-row">
+          <!-- 多商品（套餐）订单：默认只露第一条，其余收在「更多 N 件商品」里，避免卡片被明细撑得过长 -->
+          <div v-if="order.items.length" class="order-items">
+            <div class="order-item-line">
+              <button
+                type="button"
+                class="product-img product-link"
+                :title="`查看${order.items[0].productName || '商品'}`"
+                @click="goProductId(order.items[0].productId)"
+              >
+                <img
+                  v-if="order.items[0].image"
+                  :src="order.items[0].image"
+                  :alt="order.items[0].productName"
+                  loading="lazy"
+                  decode="async"
+                />
+                <span v-else class="img-placeholder">{{ order.items[0].productName?.[0] || '商' }}</span>
+              </button>
+              <div class="product-info">
+                <button
+                  type="button"
+                  class="product-name product-link"
+                  @click="goProductId(order.items[0].productId)"
+                >
+                  <span class="pn-text">{{ order.items[0].productName }}</span>
+                  <span class="view-go">查看商品 ›</span>
+                </button>
+                <div v-if="order.items[0].specName" class="product-spec">
+                  品种：{{ order.items[0].specName }}
+                </div>
+                <div v-if="order.items[0].productNo" class="product-sub">
+                  编号：{{ order.items[0].productNo }}
+                </div>
+              </div>
+              <div class="product-price-col">
+                <span class="price">￥{{ (Number(order.items[0].price) || 0).toFixed(2) }}</span>
+                <span class="count">×{{ order.items[0].quantity }}</span>
+              </div>
+            </div>
+
+            <!-- 展开后展示的其余明细（首条已在上面，不重复） -->
+            <template v-if="isExpanded(order.id)">
+              <div v-for="(item, i) in order.items.slice(1)" :key="i + 1" class="order-item-line">
+                <button
+                  type="button"
+                  class="product-img product-link"
+                  :title="`查看${item.productName || '商品'}`"
+                  @click="goProductId(item.productId)"
+                >
+                  <img
+                    v-if="item.image"
+                    :src="item.image"
+                    :alt="item.productName"
+                    loading="lazy"
+                    decode="async"
+                  />
+                  <span v-else class="img-placeholder">{{ item.productName?.[0] || '商' }}</span>
+                </button>
+                <div class="product-info">
+                  <button
+                    type="button"
+                    class="product-name product-link"
+                    @click="goProductId(item.productId)"
+                  >
+                    <span class="pn-text">{{ item.productName }}</span>
+                    <span class="view-go">查看商品 ›</span>
+                  </button>
+                  <div v-if="item.specName" class="product-spec">品种：{{ item.specName }}</div>
+                  <div v-if="item.productNo" class="product-sub">编号：{{ item.productNo }}</div>
+                </div>
+                <div class="product-price-col">
+                  <span class="price">￥{{ (Number(item.price) || 0).toFixed(2) }}</span>
+                  <span class="count">×{{ item.quantity }}</span>
+                </div>
+              </div>
+            </template>
+
+            <button
+              v-if="order.items.length > 1"
+              type="button"
+              class="items-toggle"
+              @click="toggleItems(order.id)"
+            >
+              <template v-if="isExpanded(order.id)">收起商品明细</template>
+              <template v-else>更多 {{ order.items.length - 1 }} 件商品 ›</template>
+            </button>
+
+            <div class="status-hint">{{ order.statusHint }}</div>
+          </div>
+          <div v-else class="product-row">
             <button
               type="button"
               class="product-img product-link"
@@ -1810,6 +1922,52 @@ onMounted(async () => {
   align-items: center;
   gap: 14px;
   padding: 14px 0;
+}
+
+/* 多商品（套餐）订单明细：每条都带缩略图 / 名称 / 品种 / 单价，与单品行同一套观感 */
+.order-items {
+  padding: 2px 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.order-item-line {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 0;
+  border-bottom: 1px dashed #f0f0f0;
+}
+
+.order-item-line:last-of-type {
+  border-bottom: 0;
+}
+
+/* 明细行缩略图比单品行小一号，避免多图堆叠把卡片撑太高 */
+.order-items .product-img {
+  width: 56px;
+  height: 56px;
+}
+
+.order-items .status-hint {
+  margin-top: 4px;
+}
+
+/* 「更多 N 件商品 / 收起」：做成低调的文字按钮，不抢商品信息的视觉重心 */
+.items-toggle {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+  color: var(--text-3);
+  cursor: pointer;
+  transition: color 0.2s;
+}
+
+.items-toggle:hover {
+  color: var(--brand);
 }
 
 .product-img {

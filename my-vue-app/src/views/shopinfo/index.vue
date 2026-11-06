@@ -8,7 +8,7 @@
  */
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Shop, Location, CircleCheck, Document } from '@element-plus/icons-vue'
+import { Location, CircleCheck, Document } from '@element-plus/icons-vue'
 import authApi from '@/api/auth'
 import { uploadImage } from '@/api/product'
 import { toDisplayUrl } from '@/utils/image'
@@ -252,25 +252,6 @@ onMounted(load)
 
 <template>
   <div class="shopinfo-page">
-    <!-- 头图横幅：极简店招卡，左侧品牌图标 + 标题，右侧当前店铺名 / 公开标识 -->
-    <header class="hero">
-      <div class="hero-acc" aria-hidden="true"></div>
-      <div class="hero-icon">
-        <el-icon><Shop /></el-icon>
-      </div>
-      <div class="hero-text">
-        <div class="hero-kicker">SHOP PROFILE</div>
-        <h1 class="hero-title">店铺信息</h1>
-        <p class="hero-sub">
-          维护顾客看到的一切。名称、联系方式、门店地址与核心经营资料，保存后立即同步到店铺展示。
-        </p>
-      </div>
-      <div class="hero-badge">
-        <span class="hero-vis">公开可见</span>
-        <span v-if="form.nickname" class="hero-name">{{ form.nickname }}</span>
-      </div>
-    </header>
-
     <!-- 表单卡片：按语义分组，每组一个区块标题，留白干净 -->
     <section class="form-card" v-loading="loading">
       <el-form
@@ -284,9 +265,8 @@ onMounted(load)
         <div class="form-section">
           <div class="form-section__head">
             <h3 class="form-section__title">基本信息</h3>
-            <p class="form-section__desc">顾客在商品详情 / 店铺页看到的主入口信息</p>
           </div>
-          <div class="form-grid">
+          <div class="form-grid form-grid--three">
             <el-form-item
               v-for="f in fields"
               :key="f.key"
@@ -320,7 +300,6 @@ onMounted(load)
         <div class="form-section">
           <div class="form-section__head">
             <h3 class="form-section__title">店铺地址</h3>
-            <p class="form-section__desc">顾客线下到店找路用；填了就要省市与详细地址齐全</p>
           </div>
           <div class="field-regions">
             <el-select
@@ -380,7 +359,6 @@ onMounted(load)
         <div class="form-section">
           <div class="form-section__head">
             <h3 class="form-section__title">证照与经营</h3>
-            <p class="form-section__desc">仅店主本人与管理端可见，不展示给顾客</p>
           </div>
           <div class="form-grid">
             <el-form-item prop="businessLicense" label="营业执照" class="field-item">
@@ -498,118 +476,12 @@ onMounted(load)
   display: flex;
   flex-direction: column;
   gap: 18px;
-  max-width: 880px;
   width: 100%;
-  margin: 0 auto;
-}
-
-/* ---------- 头图横幅（极简店招卡） ---------- */
-.hero {
-  position: relative;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  padding: 30px 32px;
-  color: var(--t-1);
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  box-shadow: 0 10px 28px -18px rgba(16, 42, 74, 0.25);
-}
-
-/* 右侧一团极淡的品牌光晕，避免大块留白发闷 */
-.hero-acc {
-  position: absolute;
-  top: -80px;
-  right: -50px;
-  width: 260px;
-  height: 260px;
-  border-radius: 50%;
-  background: radial-gradient(circle, var(--c-brand-200), transparent 68%);
-  opacity: 0.5;
-  pointer-events: none;
-}
-
-.hero-icon {
-  flex: none;
-  width: 56px;
-  height: 56px;
-  display: grid;
-  place-items: center;
-  border-radius: 16px;
-  font-size: 26px;
-  color: #fff;
-  background: linear-gradient(135deg, var(--c-brand-bright), var(--c-brand));
-  box-shadow: 0 10px 22px -8px var(--c-brand-ring);
-}
-
-.hero-text {
-  flex: 1;
-  min-width: 0;
-  position: relative;
-  z-index: 1;
-}
-
-.hero-kicker {
-  font-size: calc(11px * var(--fs-scale));
-  font-weight: 600;
-  letter-spacing: 1.6px;
-  color: var(--c-brand);
-  margin-bottom: 6px;
-}
-
-.hero-title {
-  margin: 0 0 8px;
-  font-size: calc(26px * var(--fs-scale));
-  font-weight: 800;
-  letter-spacing: 0.2px;
-}
-
-.hero-sub {
-  margin: 0;
-  max-width: 560px;
-  font-size: calc(13px * var(--fs-scale));
-  line-height: 1.7;
-  color: var(--t-3);
-}
-
-.hero-badge {
-  flex: none;
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
-}
-
-.hero-vis {
-  font-size: calc(12px * var(--fs-scale));
-  font-weight: 500;
-  padding: 3px 10px;
-  border-radius: 999px;
-  color: var(--c-brand);
-  background: var(--c-brand-50);
-  border: 1px solid var(--c-brand-100);
-}
-
-.hero-name {
-  max-width: 240px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: calc(13px * var(--fs-scale));
-  font-weight: 600;
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: #f4f6fb;
-  color: var(--t-2);
 }
 
 /* ---------- 表单卡片 ---------- */
 .form-card {
-  padding: 14px 32px 28px;
+  padding: 24px 32px 22px;
   background: #fff;
   border: 1px solid var(--line);
   border-radius: 18px;
@@ -617,7 +489,7 @@ onMounted(load)
 }
 
 .shop-form {
-  max-width: 720px;
+  width: 100%;
 }
 
 /* 区块标题：分组语义，拉开层次 */
@@ -626,15 +498,29 @@ onMounted(load)
   border-bottom: 1px solid #eef1f6;
 }
 .form-section:first-child {
-  padding-top: 18px;
+  padding-top: 0;
 }
 .form-section:last-child {
   border-bottom: none;
   padding-bottom: 4px;
 }
 
+/* 分组左侧的品牌色竖条，让三个区块在长表单里更容易扫读 */
 .form-section__head {
+  position: relative;
+  padding-left: 12px;
   margin-bottom: 16px;
+}
+
+.form-section__head::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 3px;
+  width: 3px;
+  height: 15px;
+  border-radius: 2px;
+  background: var(--c-brand);
 }
 
 .form-section__title {
@@ -644,18 +530,17 @@ onMounted(load)
   color: var(--t-1);
 }
 
-.form-section__desc {
-  margin: 0;
-  font-size: calc(12.5px * var(--fs-scale));
-  color: var(--t-3);
-}
-
 /* 双列网格：窄屏 / 长控件自动回退单列 */
 .form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px 26px;
+  gap: 18px 26px;
   align-items: start;
+}
+
+/* 基本信息只有三个字段，宽屏下一行排开，避免出现空列 */
+.form-grid--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .field-item {
@@ -685,6 +570,16 @@ onMounted(load)
   border-radius: 10px;
   box-shadow: 0 0 0 1px var(--line) inset;
   transition: box-shadow 0.2s var(--ease);
+}
+
+/* 加大输入区高度，长表单更好点击与阅读 */
+.field-item :deep(.el-input__wrapper) {
+  min-height: 38px;
+}
+
+.field-item :deep(.el-input__inner),
+.field-item :deep(.el-textarea__inner) {
+  font-size: calc(13px * var(--fs-scale));
 }
 
 .field-item :deep(.el-input__wrapper:hover),
@@ -812,19 +707,16 @@ onMounted(load)
   color: var(--t-4);
 }
 
+@media (max-width: 900px) {
+  .form-grid--three {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 640px) {
-  .form-grid {
+  .form-grid,
+  .form-grid--three {
     grid-template-columns: 1fr;
-  }
-  .hero {
-    flex-wrap: wrap;
-    padding: 22px;
-  }
-  .hero-badge {
-    width: 100%;
-    align-items: flex-start;
-    flex-direction: row;
-    justify-content: space-between;
   }
   .form-footer {
     flex-wrap: wrap;

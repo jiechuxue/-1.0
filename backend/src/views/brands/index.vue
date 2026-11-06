@@ -283,25 +283,10 @@ onMounted(() => {
 }
 
 .panel-title {
-  font-size: var(--app-fs-lg);
+  font-size: var(--app-fs-md);
   font-weight: 600;
-  color: #303133;
-  position: relative;
-  padding-left: 10px;
+  color: var(--app-text);
 }
-
-.panel-title::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 3px;
-  height: 16px;
-  border-radius: 2px;
-  background: linear-gradient(180deg, #4facfe, #2f80ed);
-}
-
 :deep(.el-table) {
   border-radius: 8px;
   overflow: hidden;

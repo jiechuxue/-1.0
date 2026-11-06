@@ -144,7 +144,7 @@ const copy = async () => {
   if (!merchantCode.value) return
   try {
     await navigator.clipboard.writeText(merchantCode.value)
-    ElMessage.success('商家码已复制')
+    ElMessage.success('店员码已复制')
   } catch {
     ElMessage.warning('复制失败，请手动选中复制')
   }
@@ -232,13 +232,13 @@ onMounted(load)
           <span class="product-count">{{ list.length }} 位店员</span>
         </div>
         <div class="page-head__desc">
-          管理本店店员：逐人配置功能权限、停用启用；员工用本店商家码注册即自动加入，
+          管理本店店员：逐人配置功能权限、停用启用；员工用本店店员码注册即自动加入，
           看到的是与店主同一份数据。
         </div>
       </div>
       <div class="page-head__actions">
         <span v-if="merchantCode" class="code-chip" title="员工在商家端注册时填入此码即加入本店">
-          <span class="code-chip__label">商家码</span>
+          <span class="code-chip__label">店员码</span>
           <b class="code-chip__value">{{ merchantCode }}</b>
           <el-button text :icon="CopyDocument" size="small" @click="copy">复制</el-button>
         </span>
@@ -249,7 +249,7 @@ onMounted(load)
           :icon="Ticket"
           @click="router.push('/merchant/shop-code')"
         >
-          去生成商家码
+          去生成店员码
         </el-button>
       </div>
     </header>
@@ -366,7 +366,7 @@ onMounted(load)
             <div class="empty-box">
               <p class="empty-title">还没有店员加入</p>
               <p class="empty-desc">
-                把页面顶部的商家码发给员工，他们在商家端注册时填入，就会出现在这一页。
+                把页面顶部的店员码发给员工，他们在商家端注册时填入，就会出现在这一页。
               </p>
             </div>
           </template>
@@ -679,7 +679,7 @@ onMounted(load)
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: calc(20px * var(--fs-scale));
+  font-size: calc(21px * var(--fs-scale));
   font-weight: 700;
   color: var(--t-1);
 }

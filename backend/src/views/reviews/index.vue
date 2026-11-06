@@ -5,6 +5,11 @@ import { getAdminReviewList, handleAdminReview } from '@/api/review'
 import { Search, Refresh, View, ChatLineSquare, CircleCheck } from '@element-plus/icons-vue'
 import { formatTime } from '@/utils/format'
 import { loadPageSize, savePageSize } from '@/utils/tablePrefs'
+import SubPage from '@/components/SubPage.vue'
+import { useSubPage } from '@/composables/useSubPage'
+
+// 详情是同一路由下的一层页面（?panel=detail&id=xx），不再是弹窗
+const { panel, panelId, openPanel, closePanel } = useSubPage()
 
 /* ========== 档位字典（口径与后端 review-tiers.ts 一致） ========== */
 const TIER_OPTIONS = [
@@ -80,12 +85,24 @@ const handleCurrentChange = (page) => {
 const starsOf = (rating) => Number(rating) || 0
 
 /* ========== 详情 ========== */
-const detailVisible = ref(false)
 const detailData = ref(null)
 
 const handleView = (row) => {
   detailData.value = { ...row }
-  detailVisible.value = true
+  openPanel('detail', { id: row.id })
+}
+
+// 刷新 / 外部链接进来时按 id 复原：评价没有单条详情接口，
+// 用一页大列表把这条找回来（后台评价量级不大，一次 500 条够用）
+const restorePanel = async () => {
+  if (!panelId.value) return
+  try {
+    const res = await getAdminReviewList({ page: 1, pageSize: 500 })
+    const hit = (res?.list || []).find((r) => Number(r.id) === Number(panelId.value))
+    if (hit) detailData.value = hit
+  } catch (e) {
+    /* 拉不到就停在空页面，返回列表重进即可 */
+  }
 }
 
 /* ========== 处置（隐藏 / 恢复） ========== */
@@ -141,8 +158,8 @@ const doHandle = async (row, action) => {
     })
     ElMessage.success(isHide ? '已隐藏该评价' : '已恢复该评价的展示')
     await fetchList()
-    // 详情弹窗开着的话同步刷新，免得还显示旧状态
-    if (detailVisible.value && detailData.value?.id === row.id) {
+    // 详情页存着同一条就同步刷新，免得还显示旧状态
+    if (detailData.value?.id === row.id) {
       detailData.value = {
         ...detailData.value,
         status: isHide ? 'hidden' : 'visible',
@@ -158,13 +175,14 @@ const doHandle = async (row, action) => {
 
 onMounted(() => {
   fetchList()
+  restorePanel()
 })
 </script>
 
 <template>
   <div class="reviews-page">
     <!-- 搜索筛选栏 -->
-    <div class="search-bar">
+    <div v-show="!panel" class="search-bar">
       <el-form :inline="true" class="search-form">
         <el-form-item label="关键词">
           <el-input
@@ -199,7 +217,7 @@ onMounted(() => {
     </div>
 
     <!-- 数据表格 -->
-    <div class="table-panel">
+    <div v-show="!panel" class="table-panel">
       <div class="panel-header">
         <span class="panel-title">评价管理</span>
         <div class="total-chip">评价总数 <b>{{ total }}</b> 条</div>
@@ -291,25 +309,17 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- 评价详情弹窗 -->
-    <el-dialog
-      v-model="detailVisible"
-      width="620px"
-      align-center
-      destroy-on-close
-      class="review-dialog"
+    <!-- 评价详情（整页，不再是弹窗） -->
+    <SubPage
+      v-if="panel === 'detail'"
+      title="评价详情"
+      :subtitle="`评价 #${detailData?.id || '—'}`"
+      @back="closePanel"
     >
-      <template #header>
-        <div class="dialog-header">
-          <span class="dialog-bar"></span>
-          <div class="dialog-titles">
-            <h3>评价详情</h3>
-            <p>评价 #{{ detailData?.id || '—' }}</p>
-          </div>
-          <el-tag v-if="detailData" :type="statusTag(detailData.status)" effect="light" size="small">
-            {{ statusLabel(detailData.status) }}
-          </el-tag>
-        </div>
+      <template #badge>
+        <el-tag v-if="detailData" :type="statusTag(detailData.status)" effect="light" size="small">
+          {{ statusLabel(detailData.status) }}
+        </el-tag>
       </template>
 
       <div v-if="detailData" class="detail-body">
@@ -394,7 +404,7 @@ onMounted(() => {
       </div>
 
       <template #footer>
-        <el-button @click="detailVisible = false">关闭</el-button>
+        <el-button @click="closePanel">返回列表</el-button>
         <el-button
           v-if="detailData && detailData.status !== 'hidden'"
           type="danger"
@@ -414,7 +424,7 @@ onMounted(() => {
           恢复展示
         </el-button>
       </template>
-    </el-dialog>
+    </SubPage>
   </div>
 </template>
 
@@ -452,25 +462,10 @@ onMounted(() => {
 }
 
 .panel-title {
-  font-size: var(--app-fs-lg);
+  font-size: var(--app-fs-md);
   font-weight: 600;
-  color: #303133;
-  position: relative;
-  padding-left: 10px;
+  color: var(--app-text);
 }
-
-.panel-title::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 3px;
-  height: 16px;
-  border-radius: 2px;
-  background: linear-gradient(180deg, #4facfe, #2f80ed);
-}
-
 :deep(.el-table) {
   border-radius: 8px;
   overflow: hidden;
@@ -543,43 +538,9 @@ onMounted(() => {
 
 /* ===== 详情弹窗 ===== */
 .detail-body {
-  max-height: 62vh;
-  overflow-y: auto;
-  padding-right: 4px;
-}
-
-.dialog-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.dialog-bar {
-  width: 4px;
-  height: 34px;
-  border-radius: 2px;
-  background: linear-gradient(180deg, #409eff, #2563eb);
-  flex-shrink: 0;
-}
-
-.dialog-titles {
-  flex: 1;
   min-width: 0;
 }
 
-.dialog-titles h3 {
-  margin: 0 0 4px;
-  font-size: var(--app-fs-lg);
-  font-weight: 600;
-  color: #1f2937;
-}
-
-.dialog-titles p {
-  margin: 0;
-  font-size: var(--app-fs-xs);
-  color: #909399;
-  line-height: 1.4;
-}
 
 .detail-section-title {
   font-size: var(--app-fs-md);

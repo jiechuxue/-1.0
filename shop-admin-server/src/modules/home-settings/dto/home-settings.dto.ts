@@ -25,6 +25,18 @@ export class HomeSettingsBlockDto {
   @IsInt({ each: true })
   @Min(1, { each: true })
   productIds: number[];
+
+  /**
+   * 在 productIds 中被单独隐藏的商品（管理端列表里逐行「显示 / 隐藏」）。
+   * 只影响首页展示，不影响 productIds 本身，便于随时重新显示。
+   */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @ArrayUnique()
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  hiddenProductIds?: number[];
 }
 
 export class NewArrivalsSettingsDto extends HomeSettingsBlockDto {
@@ -104,6 +116,12 @@ export class CarouselItemDto {
   @IsString()
   @MaxLength(200)
   alt?: string;
+
+  /** 管理端备注，仅后台可见，不参与用户端渲染 */
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  remark?: string;
 
   @IsOptional()
   @IsInt()

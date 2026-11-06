@@ -2,7 +2,7 @@
 import { ref, reactive, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { User, Lock, Phone, Shop, Key, Ticket, InfoFilled } from '@element-plus/icons-vue'
+import { User, Lock, Phone, Shop, Key, Ticket, Warning } from '@element-plus/icons-vue'
 import authApi from '@/api/auth'
 
 const route = useRoute()
@@ -129,7 +129,7 @@ const handleRegister = async () => {
 
       <!-- 从用户端「入驻申请通过」的链接进来：说明这次开的是自己的店 -->
       <div v-if="usingApplyCode" class="apply-notice">
-        <el-icon class="apply-notice-icon"><InfoFilled /></el-icon>
+        <el-icon class="apply-notice-icon"><Warning /></el-icon>
         <span>
           你正在使用<strong>入驻申请专属注册码</strong>开店，手机号须与申请时填写的一致，
           注册成功后你就是<strong>本店店主</strong>。
@@ -188,11 +188,11 @@ const handleRegister = async () => {
           />
         </el-form-item>
         <!-- 用专属注册码开店时不再显示：店主不能挂靠在别人店下当员工，
-             后端也会直接拒（「无需填写商家码」） -->
+             后端也会直接拒（「无需填写店员码」） -->
         <el-form-item v-if="!usingApplyCode" prop="merchantCode">
           <el-input
             v-model="registerForm.merchantCode"
-            placeholder="请输入商家码（选填，填入即加入该店铺成为员工）"
+            placeholder="请输入店员码（选填，填入即加入该店铺成为员工）"
             :prefix-icon="Ticket"
             clearable
           />
@@ -226,7 +226,8 @@ const handleRegister = async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, var(--c-ink-2) 0%, #002140 100%);
+  /* 白蓝底色：冷白打底，右下角一团淡蓝 */
+  background: linear-gradient(160deg, #e9eff8 0%, #f4f8fd 52%, #e2ebf7 100%);
   position: relative;
   overflow: hidden;
 }
@@ -235,9 +236,9 @@ const handleRegister = async () => {
   content: '';
   position: absolute;
   inset: 0;
-  opacity: 0.24;
-  background-image: linear-gradient(rgba(255, 255, 255, 0.1) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.1) 1px, transparent 1px);
+  opacity: 0.5;
+  background-image: linear-gradient(rgba(37, 99, 235, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(37, 99, 235, 0.07) 1px, transparent 1px);
   background-size: 46px 46px;
   mask-image: linear-gradient(135deg, black, transparent 72%);
 }
@@ -248,7 +249,7 @@ const handleRegister = async () => {
   width: 620px;
   height: 620px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 184, 108, 0.24), transparent 66%);
+  background: radial-gradient(circle, rgba(37, 99, 235, 0.16), transparent 66%);
   bottom: -310px;
   right: -230px;
 }
@@ -257,9 +258,9 @@ const handleRegister = async () => {
   width: min(100%, 430px);
   padding: 40px 46px 30px;
   background: var(--surface);
-  border: 1px solid rgba(255, 255, 255, 0.65);
+  border: 1px solid var(--line);
   border-radius: 24px;
-  box-shadow: 0 26px 70px rgba(0, 21, 41, 0.3);
+  box-shadow: 0 26px 70px rgba(21, 46, 84, 0.16);
   position: relative;
   z-index: 1;
   animation: card-in 0.6s ease both;
@@ -271,15 +272,17 @@ const handleRegister = async () => {
   min-height: 620px;
   border-radius: 28px;
   overflow: hidden;
-  box-shadow: 0 26px 70px rgba(6, 35, 30, 0.3);
+  background: var(--surface);
+  border: 1px solid rgba(37, 99, 235, 0.1);
+  box-shadow: 0 26px 70px rgba(21, 46, 84, 0.16);
   animation: card-in 0.6s ease both;
 }
 
 .auth-intro {
   width: 390px;
   padding: 48px 42px;
-  color: #fffdf9;
-  background: var(--c-ink);
+  color: #fff;
+  background: linear-gradient(150deg, #1d4ed8 0%, #2f6bed 55%, #3b82f6 100%);
   position: relative;
   overflow: hidden;
 }
@@ -291,16 +294,16 @@ const handleRegister = async () => {
   height: 260px;
   right: -100px;
   bottom: -85px;
-  border: 1px solid rgba(64, 158, 255, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.32);
   border-radius: 50%;
-  box-shadow: 0 0 0 22px rgba(64, 158, 255, 0.08), 0 0 0 44px rgba(64, 158, 255, 0.06);
+  box-shadow: 0 0 0 22px rgba(255, 255, 255, 0.08), 0 0 0 44px rgba(255, 255, 255, 0.05);
 }
 
 .intro-label, .intro-caption {
   font-size: calc(10px * var(--fs-scale));
   font-weight: 800;
   letter-spacing: 2px;
-  color: #7cc4ff;
+  color: #bfdbfe;
 }
 
 .intro-mark {
@@ -310,14 +313,12 @@ const handleRegister = async () => {
   display: grid;
   place-items: center;
   color: #ffffff;
-  background: linear-gradient(135deg, var(--c-brand-bright), #28b4ff);
-  border-radius: 14px 14px 14px 4px;
-  font-size: calc(23px * var(--fs-scale));
+  font-size: calc(30px * var(--fs-scale));
 }
 
 .auth-intro h2 {
   margin: 0;
-  color: #fffdf9;
+  color: #ffffff;
   font-size: calc(31px * var(--fs-scale));
   line-height: 1.35;
   letter-spacing: 1px;
@@ -325,7 +326,7 @@ const handleRegister = async () => {
 
 .auth-intro p {
   margin: 20px 0 0;
-  color: rgba(255, 253, 249, 0.72);
+  color: rgba(255, 255, 255, 0.76);
   font-size: calc(14px * var(--fs-scale));
   line-height: 1.9;
 }
@@ -334,7 +335,7 @@ const handleRegister = async () => {
   width: 42px;
   height: 3px;
   margin: 34px 0 16px;
-  background: var(--c-brand-bright);
+  background: rgba(255, 255, 255, 0.55);
 }
 
 .register-header {
@@ -342,18 +343,16 @@ const handleRegister = async () => {
   margin-bottom: 25px;
 }
 
+/* 纯线性品牌图标：无底色、无阴影 */
 .logo-badge {
   width: 52px;
   height: 52px;
-  margin: 0 auto 15px;
-  border-radius: 17px 17px 17px 6px;
-  background: linear-gradient(135deg, var(--c-brand-bright), #28b4ff);
-  color: #fff;
+  margin: 0 auto 12px;
+  color: var(--c-brand);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: calc(26px * var(--fs-scale));
-  box-shadow: 6px 6px 0 #ffd19b;
+  font-size: calc(33px * var(--fs-scale));
 }
 
 .brand-kicker {
@@ -368,14 +367,14 @@ const handleRegister = async () => {
 .register-title {
   font-size: calc(26px * var(--fs-scale));
   line-height: 1.2;
-  color: var(--c-ink-2);
+  color: var(--c-ink);
   margin: 0 0 7px;
   letter-spacing: 1px;
 }
 
 .register-subtitle {
   font-size: calc(14px * var(--fs-scale));
-  color: #89948f;
+  color: var(--t-3);
   margin: 0;
 }
 
@@ -387,11 +386,11 @@ const handleRegister = async () => {
   margin-bottom: 16px;
   padding: 11px 13px;
   border-radius: 12px;
-  background: rgba(64, 158, 255, 0.1);
-  border: 1px solid rgba(64, 158, 255, 0.28);
+  background: var(--c-brand-50);
+  border: 1px solid var(--c-brand-200);
   font-size: calc(12.5px * var(--fs-scale));
   line-height: 1.7;
-  color: #2f5c8a;
+  color: var(--c-ink-2);
 }
 
 .apply-notice strong {
@@ -412,7 +411,7 @@ const handleRegister = async () => {
 .register-card :deep(.el-input__wrapper) {
   min-height: 45px;
   padding: 1px 15px;
-  background: #f5f7fa;
+  background: #f1f6fc;
   border: 1px solid transparent;
   border-radius: 12px;
   box-shadow: none;
@@ -423,11 +422,11 @@ const handleRegister = async () => {
 .register-card :deep(.el-input__wrapper.is-focus) {
   background: #fff;
   border-color: var(--c-brand-bright);
-  box-shadow: 0 0 0 3px rgba(64, 158, 255, 0.12);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
 
 .register-card :deep(.el-input__inner) {
-  color: var(--c-ink-2);
+  color: var(--t-1);
 }
 
 .register-btn {
@@ -445,13 +444,13 @@ const handleRegister = async () => {
 .register-btn:hover {
   transform: translateY(-2px);
   background: var(--c-brand);
-  box-shadow: 0 10px 22px rgba(47, 128, 237, 0.3);
+  box-shadow: 0 10px 22px rgba(37, 99, 235, 0.26);
 }
 
 .register-footer {
   text-align: center;
   font-size: calc(14px * var(--fs-scale));
-  color: #89948f;
+  color: var(--t-3);
   margin-top: 18px;
 }
 

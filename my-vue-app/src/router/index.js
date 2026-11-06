@@ -67,6 +67,13 @@ const routes = [
         meta: { title: '订单列表', permission: 'orders' }
       },
       {
+        // 订单详情：从列表点击行 / 「详情」按钮进入的独立页面
+        path: 'orders/:id',
+        name: 'OrderDetail',
+        component: () => import('@/views/orders/detail.vue'),
+        meta: { title: '订单详情', permission: 'orders' }
+      },
+      {
         path: 'aftersales',
         name: 'AfterSales',
         component: () => import('@/views/aftersales/index.vue'),
@@ -90,10 +97,10 @@ const routes = [
         path: 'shop-code',
         name: 'ShopCode',
         component: () => import('@/views/shopcode/index.vue'),
-        // ownerOnly：商家码只对**店主**显示 —— 它是「店」的凭证，由店主本人保管与分发，
+        // ownerOnly：店员码只对**店主**显示 —— 它是「店」的凭证，由店主本人保管与分发，
         // 店员看不到（菜单不出现、直接输网址也会被守卫退回工作台）。
         // 注意别再用 permission：那是「店主可分配给店员」的授权项，语义正好相反。
-        meta: { title: '商家码', ownerOnly: true }
+        meta: { title: '店员码', ownerOnly: true }
       },
       {
         path: 'shop-info',

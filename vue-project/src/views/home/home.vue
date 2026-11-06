@@ -54,8 +54,9 @@ const goCarousel = (item) => {
      限时秒杀 —— 每秒刷新的真实倒计时，不是写死的文案 */
 const hotList = ref([])
 const createDefaultSettings = () => ({
-  hot: { enabled: true, productIds: [] },
-  new: { enabled: true, productIds: [], days: 7 },
+  // hiddenProductIds：管理端逐行「隐藏」的商品，仍留在 productIds 里但不展示
+  hot: { enabled: true, productIds: [], hiddenProductIds: [] },
+  new: { enabled: true, productIds: [], hiddenProductIds: [], days: 7 },
   sale: { enabled: true, productIds: [], startTime: '10:00', endTime: '12:00' },
   carousel: [],
 })
@@ -66,13 +67,22 @@ const selectedProducts = (productIds) =>
     .map((id) => searchStore.productList.find((product) => Number(product.id) === Number(id)))
     .filter((product) => product && isOnShelf(product) && isInStock(product))
 
+/** 去掉管理端逐行隐藏的商品；productIds 本身仍保留，便于随时重新显示 */
+const visibleProductIds = (config) => {
+  const ids = Array.isArray(config.productIds) ? config.productIds : []
+  const hidden = new Set(
+    (Array.isArray(config.hiddenProductIds) ? config.hiddenProductIds : []).map(Number)
+  )
+  return ids.filter((id) => !hidden.has(Number(id)))
+}
+
 const hotProducts = computed(() => {
   const config = homeSettings.value.hot || {}
   if (!config.enabled) return []
-  const ids = config.productIds || []
-  if (!ids.length) return hotList.value
+  // 没配置商品 → 按真实销量自动展示；配置过但全被隐藏 → 就是空，不回落到自动榜单
+  if (!(config.productIds || []).length) return hotList.value
 
-  return selectedProducts(ids).map((product) => {
+  return selectedProducts(visibleProductIds(config)).map((product) => {
     const sales = hotList.value.find((item) => Number(item.id) === Number(product.id))
     return sales ? { ...product, sold: sales.sold } : product
   })
@@ -82,9 +92,8 @@ const hottest = computed(() => hotProducts.value[0] || null)
 const newStats = computed(() => {
   const config = homeSettings.value.new || {}
   if (!config.enabled) return { count: 0, latest: null }
-  const ids = config.productIds || []
-  if (ids.length) {
-    const selected = selectedProducts(ids)
+  if ((config.productIds || []).length) {
+    const selected = selectedProducts(visibleProductIds(config))
     return { count: selected.length, latest: selected[0] || null }
   }
 

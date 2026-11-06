@@ -55,6 +55,18 @@ export class MerchantApplication {
   @Column({ length: 100 })
   shopName: string;
 
+  /** 统一社会信用代码（营业执照上的 18 位代码） */
+  @Column({ type: 'varchar', length: 18, nullable: true })
+  creditCode: string | null;
+
+  /** 店铺地址（省市区 + 详细地址） */
+  @Column({ type: 'varchar', length: 200, nullable: true })
+  shopAddress: string | null;
+
+  /** 营业执照图片（上传接口返回的完整 URL） */
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  businessLicense: string | null;
+
   /** 联系人姓名（「有事找谁」，可以是代填人） */
   @Column({ length: 50 })
   contactName: string;

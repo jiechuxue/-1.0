@@ -16,12 +16,12 @@ import { formatTime, isTimeLike } from '@/utils/format'
 import { loadPageSize, savePageSize } from '@/utils/tablePrefs'
 import { getProductReviews } from '@/api/review'
 import {
-  CATEGORY_OPTIONS as categoryOptions,
+  categoryOptions,
   MAX_PRODUCT_CATEGORIES,
   cleanCategories,
   productCategories,
-  CATEGORY_TREE,
-  SUBCATEGORY_SET,
+  categoryTree,
+  isSubcategory,
   parentOfSubcategory
 } from '@/config/categories'
 import { getRole, getUserId } from '@/utils/storage'
@@ -36,6 +36,11 @@ import {
   shelfToggleTip,
   shelfStatusTag
 } from '@/config/shelf'
+import SubPage from '@/components/SubPage.vue'
+import { useSubPage } from '@/composables/useSubPage'
+
+// 新增/编辑、详情是同一路由下的一层页面（?panel=form|detail&id=xx），不再是弹窗
+const { panel, panelId, openPanel, closePanel } = useSubPage()
 
 // ===== 列表与查询 =====
 const loading = ref(false)
@@ -179,9 +184,7 @@ const handleCurrentChange = (p) => {
   fetchList()
 }
 
-// ===== 弹窗与表单 =====
-const dialogVisible = ref(false)
-const dialogTitle = ref('新增商品')
+// ===== 新增 / 编辑页与表单 =====
 const submitting = ref(false)
 const uploading = ref(false)
 // 介绍图上传中 / 品种图上传中（记录行号，null = 无）
@@ -217,6 +220,9 @@ const createDefaultForm = () => ({
 })
 
 const form = reactive(createDefaultForm())
+
+// 页面标题随「新增 / 编辑」变
+const dialogTitle = computed(() => (form.id ? '编辑商品' : '新增商品'))
 
 // 两级分类级联的选中项：存所选「小分类」叶子名数组（emitPath:false），
 // 变化时据此重建 form.categories（= 大分类去重 + 叶子），见下方 watch
@@ -268,12 +274,55 @@ const resetForm = () => {
   formRef.value && formRef.value.clearValidate()
 }
 
-const openCreate = () => {
+const openCreateDefault = () => {
   Object.assign(form, createDefaultForm())
   categorySel.value = []
-  dialogTitle.value = '新增商品'
-  dialogVisible.value = true
+}
+
+const openCreate = () => {
+  openCreateDefault()
+  openPanel('form')
   nextTick(() => formRef.value && formRef.value.clearValidate())
+}
+
+// 把后端商品详情灌进编辑表单（编辑与「刷新后复原」共用）
+const fillFormFromProduct = (res) => {
+  Object.assign(form, createDefaultForm(), res || {})
+  // 老数据只有单图 image：并入多图数组，界面上统一按多图管理
+  form.images = normalizeImages(res?.images)
+  if (!form.images.length && res?.image) form.images = [res.image]
+  form.image = form.images[0] || ''
+  // 种类：后端单值 category 与多值 categories 两列合并去重后回填
+  // （老数据只有单值列，categories 可能是 null）
+  form.categories = productCategories(res)
+  // 级联只点亮「已知小分类」叶子；老数据里的大分类名不在叶子集，不点亮但不破坏 ——
+  // 只有用户改动级联才会把 categories 重写为「大 + 小」口径。
+  // 赋值前后把 suppress 圈住，避免 watch 把回填的 categories 冲掉
+  suppressCascaderSync = true
+  categorySel.value = form.categories.filter((c) => isSubcategory(c))
+  suppressCascaderSync = false
+  // 上架状态：老数据 status 可能是布尔 / 0-1 / on-off 各种写法，统一成 on/off
+  form.status = normalizeStatus(res?.status ?? res?.shelfStatus ?? res?.isOnSale)
+  // 介绍图：json 列读出来可能是数组、JSON 字符串或 null
+  form.descriptionImages = toArray(res?.descriptionImages)
+    .filter((u) => typeof u === 'string' && u)
+    .slice(0, MAX_DESCRIPTION_IMAGES)
+  // 品种：库存兜底成数字，并补出 status（库存为 0 视为下架）
+  form.specs = toArray(res?.specs).map((s) => {
+    const stock = Number(s?.stock) || 0
+    return {
+      ...s,
+      stock,
+      status: stock <= 0 || s?.status === 'off' ? 'off' : 'on',
+      // 品种图只保留一张：兼容早期多图数据，回填时取第一张
+      image: s?.image || (Array.isArray(s?.images) && s.images[0] ? s.images[0] : '')
+    }
+  })
+  // 套餐：深拷贝一份，避免直接改到接口返回对象（列表行还引用着它）
+  form.bundles = toArray(res?.bundles).map((b) => ({
+    ...b,
+    items: toArray(b?.items).map((it) => ({ ...it }))
+  }))
 }
 
 const openEdit = async (row) => {
@@ -283,44 +332,8 @@ const openEdit = async (row) => {
   }
   try {
     const res = await getProductDetail(row.id)
-    Object.assign(form, createDefaultForm(), res || {})
-    // 老数据只有单图 image：并入多图数组，界面上统一按多图管理
-    form.images = normalizeImages(res?.images)
-    if (!form.images.length && res?.image) form.images = [res.image]
-    form.image = form.images[0] || ''
-    // 种类：后端单值 category 与多值 categories 两列合并去重后回填
-    // （老数据只有单值列，categories 可能是 null）
-    form.categories = productCategories(res)
-    // 级联只点亮「已知小分类」叶子；老数据里的大分类名不在叶子集，不点亮但不破坏 ——
-    // 只有用户改动级联才会把 categories 重写为「大 + 小」口径。
-    // 赋值前后把 suppress 圈住，避免 watch 把回填的 categories 冲掉
-    suppressCascaderSync = true
-    categorySel.value = form.categories.filter((c) => SUBCATEGORY_SET.has(c))
-    suppressCascaderSync = false
-    // 上架状态：老数据 status 可能是布尔 / 0-1 / on-off 各种写法，统一成 on/off
-    form.status = normalizeStatus(res?.status ?? res?.shelfStatus ?? res?.isOnSale)
-    // 介绍图：json 列读出来可能是数组、JSON 字符串或 null
-    form.descriptionImages = toArray(res?.descriptionImages)
-      .filter((u) => typeof u === 'string' && u)
-      .slice(0, MAX_DESCRIPTION_IMAGES)
-    // 品种：库存兜底成数字，并补出 status（库存为 0 视为下架）
-    form.specs = toArray(res?.specs).map((s) => {
-      const stock = Number(s?.stock) || 0
-      return {
-        ...s,
-        stock,
-        status: stock <= 0 || s?.status === 'off' ? 'off' : 'on',
-        // 品种图只保留一张：兼容早期多图数据，回填时取第一张
-        image: s?.image || (Array.isArray(s?.images) && s.images[0] ? s.images[0] : '')
-      }
-    })
-    // 套餐：深拷贝一份，避免直接改到接口返回对象（列表行还引用着它）
-    form.bundles = toArray(res?.bundles).map((b) => ({
-      ...b,
-      items: toArray(b?.items).map((it) => ({ ...it }))
-    }))
-    dialogTitle.value = '编辑商品'
-    dialogVisible.value = true
+    fillFormFromProduct(res)
+    openPanel('form', { id: row.id })
     nextTick(() => formRef.value && formRef.value.clearValidate())
   } catch (e) {
     // 错误由请求拦截器统一提示
@@ -342,8 +355,7 @@ const canToggleShelf = (row) => isSuperAdmin.value || canManageProduct(row)
 
 const canCreateProduct = computed(() => !isSuperAdmin.value)
 
-// ===== 只读详情弹窗（任何角色可查看，不可修改） =====
-const detailVisible = ref(false)
+// ===== 只读详情页（任何角色可查看，不可修改） =====
 const detailLoading = ref(false)
 const detail = ref(null)
 // 详情弹窗里当前预览第几张图
@@ -403,19 +415,18 @@ const detailActiveSection = ref('')
 // 折叠收起的分区（key → true 表示已折叠）。规格/套餐通常最多，默认折叠超量的那几个
 const detailCollapsed = reactive({})
 
-const openView = async (row) => {
-  detailVisible.value = true
+const loadDetailForView = async (id, fallback = null) => {
   detailLoading.value = true
-  detail.value = null
+  detail.value = fallback
   detailActiveIndex.value = 0
   detailActiveSection.value = ''
   // 每次打开都重置折叠状态，避免上一次的展开状态串到另一个商品
   Object.keys(detailCollapsed).forEach((k) => delete detailCollapsed[k])
   // 独立异步拉评价，不阻塞详情主体与导航（失败只影响评价区）
-  loadDetailReviews(row.id)
+  loadDetailReviews(id)
   try {
-    const res = await getProductDetail(row.id)
-    detail.value = res || row
+    const res = await getProductDetail(id)
+    detail.value = res || fallback
     // 规格超过 6 个、套餐超过 2 套时默认折叠，先给个概览再让用户按需展开
     const specs = toArray(detail.value?.specs)
     const bundles = toArray(detail.value?.bundles)
@@ -424,10 +435,15 @@ const openView = async (row) => {
     await nextTick()
     syncDetailNav()
   } catch (e) {
-    detailVisible.value = false
+    // 详情拉不到就停在这一页，提示已由请求拦截器给出
   } finally {
     detailLoading.value = false
   }
+}
+
+const openView = (row) => {
+  openPanel('detail', { id: row.id })
+  loadDetailForView(row.id, row)
 }
 
 const detailImages = computed(() => {
@@ -794,6 +810,12 @@ const handleDialogClose = () => {
   resetForm()
 }
 
+// 返回列表：沿用原来弹窗关闭时的清理（重置表单，避免下次新增带上旧值）
+const closeFormPage = async () => {
+  handleDialogClose()
+  await closePanel()
+}
+
 const handleSubmit = async () => {
   if (!formRef.value) return
   try {
@@ -853,7 +875,7 @@ const handleSubmit = async () => {
       await createProduct(payload)
       ElMessage.success(willAutoDelist.value ? '商品创建成功，库存为 0 已自动下架' : '商品创建成功')
     }
-    dialogVisible.value = false
+    await closePanel()
     fetchList()
   } catch (e) {
     // 错误由请求拦截器统一提示
@@ -1259,9 +1281,26 @@ const cleanBundles = (bundles) =>
 // 表单里选了「上架」但库存填 0：保存后会被自动下架，提前提示
 const willAutoDelist = computed(() => Number(form.stock) <= 0 && form.status === 'on')
 
+// 直接刷新 / 外部链接进来时按 URL 复原：详情按 id 重拉，编辑按 id 回填表单，新增给空表单
+const restorePanel = async () => {
+  if (panel.value === 'detail' && panelId.value) {
+    loadDetailForView(panelId.value)
+    return
+  }
+  if (panel.value === 'form') {
+    if (!panelId.value) {
+      openCreateDefault()
+      return
+    }
+    const res = await getProductDetail(panelId.value).catch(() => null)
+    if (res) fillFormFromProduct(res)
+  }
+}
+
 onMounted(() => {
   fetchList()
-  // 详情弹窗里基本信息表的列数跟随视口宽度
+  restorePanel()
+  // 详情页里基本信息表的列数跟随视口宽度
   syncDetailColumns()
   window.addEventListener('resize', syncDetailColumns)
 })
@@ -1274,7 +1313,7 @@ onUnmounted(() => {
 <template>
   <div class="products-page">
     <!-- 搜索栏 -->
-    <div class="search-card">
+    <div v-show="!panel" class="search-card">
       <el-form :inline="true" :model="query" class="search-form" @submit.prevent>
         <el-form-item label="关键词">
           <el-input
@@ -1330,7 +1369,7 @@ onUnmounted(() => {
     </div>
 
     <!-- 数据表格 -->
-    <div class="table-card">
+    <div v-show="!panel" class="table-card">
       <!-- 批量操作条：选中后出现 -->
       <div v-if="selectedRows.length" class="batch-bar">
         <span class="batch-bar__tip">
@@ -1464,17 +1503,13 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- 新增/编辑弹窗 -->
+    <!-- 新增/编辑（整页，不再是弹窗） -->
     <!-- 左右分栏：左＝商品基本信息与图片，右＝品种 / 套餐（与商家端编辑内容对齐） -->
-    <el-dialog
-      v-model="dialogVisible"
+    <SubPage
+      v-if="panel === 'form'"
       :title="dialogTitle"
-      width="min(1100px, 94vw)"
-      :close-on-click-modal="false"
-      destroy-on-close
-      class="product-dialog"
-      top="6vh"
-      @close="handleDialogClose"
+      :subtitle="form.id ? `商品 #${form.id} · ${form.name || '未命名'}` : '填好后直接上架到商城'"
+      @back="closeFormPage"
     >
       <el-form
         ref="formRef"
@@ -1495,7 +1530,7 @@ onUnmounted(() => {
           <el-form-item label="商品种类" prop="categories">
             <el-cascader
               v-model="categorySel"
-              :options="CATEGORY_TREE"
+              :options="categoryTree"
               :props="{ multiple: true, emitPath: false }"
               collapse-tags
               collapse-tags-tooltip
@@ -1828,7 +1863,7 @@ onUnmounted(() => {
         </div>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button @click="closeFormPage">取消</el-button>
         <el-button
           type="primary"
           :loading="submitting"
@@ -1836,29 +1871,24 @@ onUnmounted(() => {
           @click="handleSubmit"
         >确定</el-button>
       </template>
-    </el-dialog>
+    </SubPage>
 
-    <!-- 只读详情弹窗 -->
-    <!-- 宽度用自适应：固定 860px 在窄屏（<860px）会横向超出视口，右侧内容看不到 -->
-    <el-dialog
-      v-model="detailVisible"
-      width="min(860px, 94vw)"
-      destroy-on-close
-      class="detail-dialog"
-      top="6vh"
+    <!-- 商品详情（整页） -->
+    <!-- 宽度自适应：详情分区多，整页后可完整铺开 -->
+    <SubPage
+      v-if="panel === 'detail'"
+      title="商品详情"
+      :subtitle="detail?.name || detail?.productName || ''"
+      :loading="detailLoading"
+      @back="closePanel"
     >
-      <template #header>
-        <div class="detail-dialog-header">
-          <span class="detail-dialog-bar"></span>
-          <h3>商品详情</h3>
-          <el-tag v-if="detail && detail.category" type="info" effect="plain" size="small">
-            {{ detail.category }}
-          </el-tag>
-        </div>
+      <template #badge>
+        <el-tag v-if="detail && detail.category" type="info" effect="plain" size="small">
+          {{ detail.category }}
+        </el-tag>
       </template>
       <div
         ref="detailBodyRef"
-        v-loading="detailLoading"
         class="detail-body"
         @scroll.passive="syncDetailNav"
       >
@@ -2176,9 +2206,9 @@ onUnmounted(() => {
         </template>
       </div>
       <template #footer>
-        <el-button class="detail-close-btn" @click="detailVisible = false">关闭</el-button>
+        <el-button class="detail-close-btn" @click="closePanel">返回列表</el-button>
       </template>
-    </el-dialog>
+    </SubPage>
 
     <!-- 表单内图片大图预览 -->
     <el-image-viewer
@@ -2443,12 +2473,14 @@ onUnmounted(() => {
 /* 内容多（规格/套餐/介绍图）时会很高，必须限高 + 内部滚动：
    不限的话弹窗会超出视口，底部「关闭」按钮被顶到屏幕外（实测 1113px > 900px 视口） */
 .detail-body {
-  min-height: 120px;
-  max-height: 68vh;
+  /* 整页后不再是「弹窗里的滚动区」，按视口撑开：减掉顶栏 + 标签栏 + 页头 + 页脚。
+     仍保留自己的滚动条，分区导航的 sticky 就是相对这块滚动区算的 */
+  height: calc(100vh - 340px);
+  min-height: 240px;
   overflow-y: auto;
   overflow-x: hidden;
   /* 隐藏详情区的滚动条：保留滚动能力，只是不画那条竖杠
-     （有它就等于在弹窗里再嵌一根滚动条，视觉上很碎）。Firefox 用这个属性 */
+     （有它就等于在页面里再嵌一根滚动条，视觉上很碎）。Firefox 用这个属性 */
   scrollbar-width: none;
 }
 
@@ -3300,51 +3332,11 @@ onUnmounted(() => {
   font-weight: 600;
 }
 
-:deep(.el-dialog__header) {
-  border-bottom: 1px solid #f0f0f0;
-  margin-right: 0;
-  padding-bottom: 16px;
-}
-
-:deep(.el-dialog__body) {
-  padding-top: 24px;
-}
-
-:deep(.el-dialog__footer) {
-  border-top: 1px solid #f0f0f0;
-  padding-top: 16px;
-}
-
-/* ===== 编辑弹窗：左右分栏 =====
+/* ===== 编辑整页：左右分栏 =====
    左栏：商品基本信息 + 图片（内部再排两列，短字段并排）
    右栏：商品品种 + 组合套餐两个编辑面板（与商家端编辑内容对齐） */
-/* 同上：el-dialog 根节点拿不到父组件的 data-v，必须用裸 :deep() */
 :deep(.el-form-item__label) {
   white-space: nowrap;
-}
-
-/* 弹窗内容较长（品种 / 套餐可无限加行），限高 + 内部滚动，避免撑出视口。
-   ⚠ 这里必须用**裸** :deep(...)：写成 `.product-dialog :deep(.el-dialog__body)` 会编译成
-   `.product-dialog[data-v-x] .el-dialog__body`，而 el-dialog 的根节点是组件自己渲染的，
-   拿不到父组件的 data-v 属性 —— 规则永远匹配不上（实测 max-height 一直是 none）。 */
-:deep(.el-dialog__body) {
-  max-height: 68vh;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding-right: 10px;
-}
-
-:deep(.el-dialog__body)::-webkit-scrollbar {
-  width: 6px;
-}
-
-:deep(.el-dialog__body)::-webkit-scrollbar-thumb {
-  background: #d6dce8;
-  border-radius: 99px;
-}
-
-:deep(.el-dialog__body)::-webkit-scrollbar-thumb:hover {
-  background: #bcc7d9;
 }
 
 .product-form {

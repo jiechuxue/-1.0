@@ -476,10 +476,11 @@ onMounted(load)
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
+  gap: 14px;
 }
 .page-title {
   margin: 0;
-  font-size: 20px;
+  font-size: calc(21px * var(--fs-scale));
   font-weight: 700;
   color: var(--t-1);
 }

@@ -106,7 +106,7 @@ const routes = [
       {
         // 实名认证：用户端「设置 → 实名认证」提交的证件信息在这里审核。
         // 通过后后端会把真实姓名回写到该用户的账号资料（users.realName），
-        // 所以归到用户管理这一组 —— 与商家申请、解禁申请同属「用户身份」的处置。
+        // 所以归到「审核管理」这一组 —— 与商家申请、解禁申请同属「申请」的处置。
         path: 'real-name-verifications',
         name: 'RealNameVerifications',
         component: () => import('@/views/real-name-verifications/index.vue'),
@@ -148,6 +148,14 @@ const routes = [
         name: 'Logs',
         component: () => import('@/views/logs/index.vue'),
         meta: { title: '系统日志' }
+      },
+      {
+        // 分类管理：商品分类字典（两级）。商品上存的是分类名，这里改名会同步商品，
+        // 所以入口收在「系统管理」下，与菜单管理同级
+        path: 'categories',
+        name: 'Categories',
+        component: () => import('@/views/categories/index.vue'),
+        meta: { title: '分类管理' }
       },
       {
         // 菜单管理：配置侧边栏菜单的显示与内容（显隐/改名/图标/排序/分组）。仅超管可见入口

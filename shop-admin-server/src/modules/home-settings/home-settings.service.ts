@@ -29,8 +29,8 @@ const cleanIds = (ids: unknown): number[] =>
   ];
 
 const DEFAULT_SETTINGS: HomeSettingsDto = {
-  hot: { enabled: true, productIds: [] },
-  new: { enabled: true, productIds: [], days: 7 },
+  hot: { enabled: true, productIds: [], hiddenProductIds: [] },
+  new: { enabled: true, productIds: [], hiddenProductIds: [], days: 7 },
   sale: {
     enabled: true,
     sessions: [{ startTime: '10:00', endTime: '12:00', productIds: [] }],

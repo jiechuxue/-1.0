@@ -10,6 +10,11 @@ import { Search, Refresh, View, InfoFilled } from '@element-plus/icons-vue'
 import { formatTime } from '@/utils/format'
 import { resolveUserNames } from '@/utils/userNames'
 import { loadPageSize, savePageSize } from '@/utils/tablePrefs'
+import SubPage from '@/components/SubPage.vue'
+import { useSubPage } from '@/composables/useSubPage'
+
+// 详情 / 审核是同一路由下的一层页面（?panel=detail|review&id=xx），不再是弹窗
+const { panel, panelId, openPanel, switchPanel, closePanel } = useSubPage()
 
 /* ========== 口径字典（与后端 unban-applications 的 status 一一对应） ========== */
 const STATUS_LABEL = {
@@ -77,19 +82,17 @@ const handleCurrentChange = (page) => {
 }
 
 /* ========== 详情 ========== */
-const detailVisible = ref(false)
 const detailData = ref(null)
 const detailLoading = ref(false)
 /** 审核人姓名（实体只存 reviewedBy，名字要现查） */
 const reviewerName = ref('')
 
-const handleView = async (row) => {
-  detailData.value = { ...row }
-  detailVisible.value = true
+const loadDetail = async (id, fallback = null) => {
+  if (fallback) detailData.value = { ...fallback }
   detailLoading.value = true
   try {
-    const res = await getUnbanApplicationDetail(row.id)
-    if (res) detailData.value = { ...row, ...res }
+    const res = await getUnbanApplicationDetail(id)
+    if (res) detailData.value = { ...(fallback || {}), ...res }
   } catch (e) {
     // 详情拉取失败就沿用列表快照，不打断查看
   } finally {
@@ -99,6 +102,12 @@ const handleView = async (row) => {
   reviewerName.value = ''
   const map = await resolveUserNames([detailData.value?.reviewedBy])
   reviewerName.value = map.get(Number(detailData.value?.reviewedBy)) || ''
+}
+
+const handleView = (row) => {
+  detailData.value = { ...row }
+  openPanel('detail', { id: row.id })
+  loadDetail(row.id, row)
 }
 
 /** 操作日志动作 → 时间线标题 */
@@ -194,7 +203,6 @@ const timeline = computed(() => {
 })
 
 /* ========== 审核 ========== */
-const reviewVisible = ref(false)
 const reviewing = ref(false)
 const reviewFormRef = ref()
 const reviewForm = reactive({
@@ -225,8 +233,8 @@ const openReview = (row, action) => {
   reviewForm.merchantName = row.merchantName || row.username
   reviewForm.action = action
   reviewForm.remark = ''
-  reviewVisible.value = true
-  // destroy-on-close 下规则里的 action 判断要等表单挂载后再清一次校验态
+  // 审核总是从详情页进来，完成后也回详情
+  switchPanel('review', { id: row.id })
   reviewFormRef.value?.clearValidate?.()
 }
 
@@ -256,13 +264,13 @@ const submitReview = async () => {
     } else {
       ElMessage.success('已驳回该申请')
     }
-    reviewVisible.value = false
     await fetchList()
-    // 详情弹窗开着的话同步刷新，免得还显示「待审核」和旧按钮
-    if (detailVisible.value && detailData.value?.id === reviewForm.id) {
+    // 详情页存着同一条就同步刷新，免得还显示「待审核」和旧按钮
+    if (detailData.value?.id === reviewForm.id) {
       const fresh = await getUnbanApplicationDetail(reviewForm.id).catch(() => null)
       if (fresh) detailData.value = { ...detailData.value, ...fresh }
     }
+    await switchPanel('detail', { id: reviewForm.id })
   } catch (e) {
     // 错误提示已由响应拦截器统一处理
   } finally {
@@ -270,15 +278,29 @@ const submitReview = async () => {
   }
 }
 
+// 直接刷新 / 外部链接进来时按 id 复原（审核页先把商家名与单号取回来当抬头）
+const restorePanel = async () => {
+  if (!panelId.value) return
+  await loadDetail(panelId.value)
+  if (panel.value === 'review' && detailData.value) {
+    reviewForm.id = detailData.value.id
+    reviewForm.applicationNo = detailData.value.applicationNo || ''
+    reviewForm.merchantName = detailData.value.merchantName || detailData.value.username || ''
+    reviewForm.action = 'approve'
+    reviewForm.remark = ''
+  }
+}
+
 onMounted(() => {
   fetchList()
+  restorePanel()
 })
 </script>
 
 <template>
   <div class="unban-page">
     <!-- 搜索筛选栏 -->
-    <div class="search-bar">
+    <div v-show="!panel" class="search-bar">
       <el-form :inline="true" class="search-form">
         <el-form-item label="关键词">
           <el-input
@@ -304,7 +326,7 @@ onMounted(() => {
     </div>
 
     <!-- 数据表格 -->
-    <div class="table-panel">
+    <div v-show="!panel" class="table-panel">
       <div class="panel-header">
         <span class="panel-title">商家解禁申请</span>
         <div class="total-chip">申请总数 <b>{{ total }}</b> 条</div>
@@ -373,28 +395,21 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- 申请详情弹窗 -->
-    <el-dialog
-      v-model="detailVisible"
-      width="680px"
-      align-center
-      destroy-on-close
-      class="unban-dialog"
+    <!-- 解禁申请详情（整页，不再是弹窗） -->
+    <SubPage
+      v-if="panel === 'detail'"
+      title="解禁申请详情"
+      :subtitle="`申请单号：${detailData?.applicationNo || '—'}`"
+      :loading="detailLoading"
+      @back="closePanel"
     >
-      <template #header>
-        <div class="dialog-header">
-          <span class="dialog-bar"></span>
-          <div class="dialog-titles">
-            <h3>解禁申请详情</h3>
-            <p>申请单号：{{ detailData?.applicationNo || '—' }}</p>
-          </div>
-          <el-tag v-if="detailData" :type="statusTag(detailData.status)" effect="light" size="small">
-            {{ statusLabel(detailData.status) }}
-          </el-tag>
-        </div>
+      <template #badge>
+        <el-tag v-if="detailData" :type="statusTag(detailData.status)" effect="light" size="small">
+          {{ statusLabel(detailData.status) }}
+        </el-tag>
       </template>
 
-      <div v-if="detailData" v-loading="detailLoading" class="detail-body">
+      <div v-if="detailData" class="detail-body">
         <!-- 店铺 + 状态概览 -->
         <div class="hero-card">
           <div class="hero-left">
@@ -509,33 +524,28 @@ onMounted(() => {
       </div>
 
       <template #footer>
-        <el-button @click="detailVisible = false">关闭</el-button>
+        <el-button @click="closePanel">返回列表</el-button>
         <template v-if="detailData?.status === 'pending'">
           <el-button type="danger" plain @click="openReview(detailData, 'reject')">驳回</el-button>
           <el-button type="primary" @click="openReview(detailData, 'approve')">通过并解封</el-button>
         </template>
       </template>
-    </el-dialog>
+    </SubPage>
 
-    <!-- 审核弹窗 -->
-    <el-dialog
-      v-model="reviewVisible"
-      width="480px"
-      align-center
-      destroy-on-close
-      class="unban-dialog"
+    <!-- 审核解禁申请（整页） -->
+    <SubPage
+      v-if="panel === 'review'"
+      title="审核解禁申请"
+      :subtitle="`${reviewForm.merchantName} · ${reviewForm.applicationNo}`"
+      @back="switchPanel('detail', { id: reviewForm.id })"
     >
-      <template #header>
-        <div class="dialog-header">
-          <span class="dialog-bar"></span>
-          <div class="dialog-titles">
-            <h3>审核解禁申请</h3>
-            <p>{{ reviewForm.merchantName }} · {{ reviewForm.applicationNo }}</p>
-          </div>
-        </div>
-      </template>
-
-      <el-form ref="reviewFormRef" :model="reviewForm" :rules="reviewRules" label-width="88px">
+      <el-form
+        ref="reviewFormRef"
+        :model="reviewForm"
+        :rules="reviewRules"
+        label-width="88px"
+        class="review-form"
+      >
         <el-form-item label="审核结果">
           <el-radio-group v-model="reviewForm.action" @change="onActionChange">
             <el-radio-button value="approve">通过</el-radio-button>
@@ -565,7 +575,7 @@ onMounted(() => {
       </div>
 
       <template #footer>
-        <el-button @click="reviewVisible = false">取消</el-button>
+        <el-button @click="switchPanel('detail', { id: reviewForm.id })">取消</el-button>
         <el-button
           :type="reviewForm.action === 'reject' ? 'danger' : 'primary'"
           :loading="reviewing"
@@ -574,7 +584,7 @@ onMounted(() => {
           {{ reviewForm.action === 'reject' ? '确认驳回' : '确认通过并解封' }}
         </el-button>
       </template>
-    </el-dialog>
+    </SubPage>
   </div>
 </template>
 
@@ -613,25 +623,10 @@ onMounted(() => {
 }
 
 .panel-title {
-  font-size: var(--app-fs-lg);
+  font-size: var(--app-fs-md);
   font-weight: 600;
-  color: #303133;
-  position: relative;
-  padding-left: 10px;
+  color: var(--app-text);
 }
-
-.panel-title::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 3px;
-  height: 16px;
-  border-radius: 2px;
-  background: linear-gradient(180deg, #4facfe, #2f80ed);
-}
-
 :deep(.el-table) {
   border-radius: 8px;
   overflow: hidden;
@@ -649,45 +644,9 @@ onMounted(() => {
   margin-top: 20px;
 }
 
-/* ===== 详情弹窗 ===== */
+/* ===== 详情（整页） ===== */
 .detail-body {
-  max-height: 62vh;
-  overflow-y: auto;
-  padding-right: 4px;
-}
-
-.dialog-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.dialog-bar {
-  width: 4px;
-  height: 34px;
-  border-radius: 2px;
-  background: linear-gradient(180deg, #409eff, #2563eb);
-  flex-shrink: 0;
-}
-
-.dialog-titles {
-  flex: 1;
   min-width: 0;
-}
-
-.dialog-titles h3 {
-  margin: 0 0 4px;
-  font-size: var(--app-fs-lg);
-  font-weight: 600;
-  color: #1f2937;
-}
-
-.dialog-titles p {
-  margin: 0;
-  font-size: var(--app-fs-xs);
-  color: #909399;
-  line-height: 1.4;
-  word-break: break-all;
 }
 
 .hero-card {
@@ -953,6 +912,11 @@ onMounted(() => {
 }
 
 /* 审核弹窗提示条 */
+.review-form,
+.review-notice {
+  max-width: 640px;
+}
+
 .review-notice {
   margin-top: 4px;
   padding: 9px 12px;

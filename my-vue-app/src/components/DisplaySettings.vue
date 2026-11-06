@@ -10,7 +10,7 @@
  * 下面两节各带竖条小标题与当前值胶囊，底部一条存储说明。
  */
 import { computed } from 'vue'
-import { Setting, CircleCheck, InfoFilled, RefreshLeft } from '@element-plus/icons-vue'
+import { Setting, CircleCheck, Warning, RefreshLeft, Shop, ArrowRight } from '@element-plus/icons-vue'
 import {
   FONT_SIZE_OPTIONS,
   fontSizeLevel,
@@ -18,6 +18,12 @@ import {
   DEFAULT_FONT_LEVEL
 } from '@/utils/fontSize'
 import { MENU_LAYOUT_OPTIONS, menuLayout, applyMenuLayout, DEFAULT_MENU_LAYOUT } from '@/utils/menuLayout'
+
+// 店铺信息只对店主开放，入口放在设置面板里，由父组件负责关闭弹层并跳转
+const props = defineProps({
+  isOwner: { type: Boolean, default: false }
+})
+const emit = defineEmits(['open-shop-info'])
 
 // 预览用固定示例文案：不跟真实数据走，免得数字滚动动画让预览内容跳来跳去
 const previewRows = [
@@ -52,7 +58,7 @@ const resetAll = () => {
       </span>
       <span class="ds-header-text">
         <span class="ds-header-title">设置</span>
-        <span class="ds-header-sub">界面外观设置</span>
+        <span class="ds-header-sub">外观与店铺资料</span>
       </span>
       <button
         class="ds-reset"
@@ -133,8 +139,23 @@ const resetAll = () => {
         </div>
       </section>
 
+      <section v-if="props.isOwner" class="ds-section">
+        <div class="ds-head">
+          <span class="ds-title"><i class="ds-bar"></i>店铺资料</span>
+        </div>
+
+        <button class="ds-shop" type="button" @click="emit('open-shop-info')">
+          <el-icon class="ds-shop-icon"><Shop /></el-icon>
+          <span class="ds-shop-text">
+            <span class="ds-shop-name">店铺信息</span>
+            <span class="ds-shop-desc">名称、地址、联系方式与经营资料</span>
+          </span>
+          <el-icon class="ds-shop-arrow"><ArrowRight /></el-icon>
+        </button>
+      </section>
+
       <div class="ds-foot">
-        <el-icon class="ds-foot-icon"><InfoFilled /></el-icon>
+        <el-icon class="ds-foot-icon"><Warning /></el-icon>
         <p class="ds-foot-text">
           只保存在本机浏览器，换设备或清缓存后回到默认值；移动端固定使用抽屉菜单。
         </p>
@@ -171,11 +192,8 @@ const resetAll = () => {
   place-items: center;
   width: calc(30px * var(--fs-scale));
   height: calc(30px * var(--fs-scale));
-  border-radius: 9px;
-  background: linear-gradient(135deg, var(--c-brand-bright), var(--c-brand));
-  color: #fff;
-  font-size: calc(16px * var(--fs-scale));
-  box-shadow: 0 4px 10px var(--c-brand-glow);
+  color: var(--c-brand);
+  font-size: calc(21px * var(--fs-scale));
 }
 
 .ds-header-text {
@@ -455,7 +473,7 @@ const resetAll = () => {
 
 .ds-layout.active .lt {
   border-color: var(--c-brand-200);
-  box-shadow: inset 0 1px 2px rgba(47, 128, 237, 0.1), 0 2px 6px rgba(47, 128, 237, 0.14);
+  box-shadow: inset 0 1px 2px rgba(37, 99, 235, 0.1), 0 2px 6px rgba(37, 99, 235, 0.14);
 }
 
 .lt-menu {
@@ -532,6 +550,68 @@ const resetAll = () => {
 .lt--compact .lt-line--2 {
   top: 21px;
   width: 17px;
+}
+
+/* ---------- 店铺信息入口 ---------- */
+.ds-shop {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  appearance: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+
+.ds-shop:hover {
+  background: var(--c-brand-50);
+  border-color: var(--c-brand-200);
+}
+
+.ds-shop-icon {
+  flex-shrink: 0;
+  color: var(--c-brand);
+  font-size: calc(19px * var(--fs-scale));
+}
+
+.ds-shop-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ds-shop-name {
+  font-size: calc(13px * var(--fs-scale));
+  font-weight: 600;
+  color: var(--t-1);
+}
+
+.ds-shop-desc {
+  font-size: calc(11.5px * var(--fs-scale));
+  color: var(--t-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ds-shop-arrow {
+  flex-shrink: 0;
+  color: #b9c7db;
+  font-size: calc(14px * var(--fs-scale));
+  transition: transform var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.ds-shop:hover .ds-shop-arrow {
+  color: var(--c-brand);
+  transform: translateX(2px);
 }
 
 /* ---------- 底部说明 ---------- */

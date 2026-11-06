@@ -10,6 +10,11 @@ import { Search, Refresh, View, CopyDocument, InfoFilled } from '@element-plus/i
 import { formatTime } from '@/utils/format'
 import { resolveUserNames } from '@/utils/userNames'
 import { loadPageSize, savePageSize } from '@/utils/tablePrefs'
+import SubPage from '@/components/SubPage.vue'
+import { useSubPage } from '@/composables/useSubPage'
+
+// 详情 / 审核是同一路由下的一层页面（?panel=detail|review&id=xx），不再是弹窗
+const { panel, panelId, openPanel, switchPanel, closePanel } = useSubPage()
 
 /* ========== 口径字典（与后端 merchant-applications 的 status 一一对应） ========== */
 const STATUS_LABEL = {
@@ -101,19 +106,17 @@ const copyText = async (text, tip = '已复制') => {
 }
 
 /* ========== 详情 ========== */
-const detailVisible = ref(false)
 const detailData = ref(null)
 const detailLoading = ref(false)
 /** 审核人姓名（实体只存 reviewedBy，名字要现查） */
 const reviewerName = ref('')
 
-const handleView = async (row) => {
-  detailData.value = { ...row }
-  detailVisible.value = true
+const loadDetail = async (id, fallback = null) => {
+  if (fallback) detailData.value = { ...fallback }
   detailLoading.value = true
   try {
-    const res = await getMerchantApplicationDetail(row.id)
-    if (res) detailData.value = { ...row, ...res }
+    const res = await getMerchantApplicationDetail(id)
+    if (res) detailData.value = { ...(fallback || {}), ...res }
   } catch (e) {
     // 详情拉取失败就沿用列表快照，不打断查看
   } finally {
@@ -123,6 +126,12 @@ const handleView = async (row) => {
   reviewerName.value = ''
   const map = await resolveUserNames([detailData.value?.reviewedBy])
   reviewerName.value = map.get(Number(detailData.value?.reviewedBy)) || ''
+}
+
+const handleView = (row) => {
+  detailData.value = { ...row }
+  openPanel('detail', { id: row.id })
+  loadDetail(row.id, row)
 }
 
 /* 注册码的使用情况：未使用 → 可引导申请人去注册；已使用 → 显示是谁用掉的 */
@@ -165,7 +174,6 @@ const timeline = computed(() => {
 })
 
 /* ========== 审核 ========== */
-const reviewVisible = ref(false)
 const reviewing = ref(false)
 const reviewFormRef = ref()
 const reviewForm = reactive({
@@ -196,8 +204,8 @@ const openReview = (row, action) => {
   reviewForm.shopName = row.shopName
   reviewForm.action = action
   reviewForm.remark = ''
-  reviewVisible.value = true
-  // destroy-on-close 下规则里的 action 判断要等表单挂载后再清一次校验态
+  // 审核总是从详情页进来，完成后也回详情
+  switchPanel('review', { id: row.id })
   reviewFormRef.value?.clearValidate?.()
 }
 
@@ -222,13 +230,13 @@ const submitReview = async () => {
     } else {
       ElMessage.success('已驳回该申请')
     }
-    reviewVisible.value = false
     await fetchList()
-    // 详情弹窗开着的话同步刷新，免得还显示「待审核」和旧按钮
-    if (detailVisible.value && detailData.value?.id === reviewForm.id) {
+    // 详情页存着同一条就同步刷新，免得还显示「待审核」和旧按钮
+    if (detailData.value?.id === reviewForm.id) {
       const fresh = await getMerchantApplicationDetail(reviewForm.id).catch(() => null)
       if (fresh) detailData.value = { ...detailData.value, ...fresh }
     }
+    await switchPanel('detail', { id: reviewForm.id })
   } catch (e) {
     // 错误提示已由响应拦截器统一处理
   } finally {
@@ -236,15 +244,29 @@ const submitReview = async () => {
   }
 }
 
+// 直接刷新 / 外部链接进来时按 id 复原（审核页先把店铺名与单号取回来当抬头）
+const restorePanel = async () => {
+  if (!panelId.value) return
+  await loadDetail(panelId.value)
+  if (panel.value === 'review' && detailData.value) {
+    reviewForm.id = detailData.value.id
+    reviewForm.applicationNo = detailData.value.applicationNo || ''
+    reviewForm.shopName = detailData.value.shopName || ''
+    reviewForm.action = 'approve'
+    reviewForm.remark = ''
+  }
+}
+
 onMounted(() => {
   fetchList()
+  restorePanel()
 })
 </script>
 
 <template>
   <div class="applications-page">
     <!-- 搜索筛选栏 -->
-    <div class="search-bar">
+    <div v-show="!panel" class="search-bar">
       <el-form :inline="true" class="search-form">
         <el-form-item label="关键词">
           <el-input
@@ -270,7 +292,7 @@ onMounted(() => {
     </div>
 
     <!-- 数据表格 -->
-    <div class="table-panel">
+    <div v-show="!panel" class="table-panel">
       <div class="panel-header">
         <span class="panel-title">商家入驻申请</span>
         <div class="total-chip">申请总数 <b>{{ total }}</b> 条</div>
@@ -290,8 +312,7 @@ onMounted(() => {
           </template>
         </el-table-column>
         <el-table-column prop="contactName" label="联系人" min-width="80" show-overflow-tooltip />
-        <!-- 实名：开店主体本人的真实姓名，注册成店主后会自动落到店主账号上 -->
-        <el-table-column prop="realName" label="实名" min-width="80" show-overflow-tooltip />
+        <el-table-column prop="creditCode" label="信用代码" min-width="170" show-overflow-tooltip />
         <el-table-column prop="phone" label="联系电话" min-width="115" show-overflow-tooltip />
         <el-table-column prop="category" label="主营类目" min-width="90" show-overflow-tooltip />
         <el-table-column label="状态" min-width="80" align="center">
@@ -334,28 +355,21 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- 申请详情弹窗 -->
-    <el-dialog
-      v-model="detailVisible"
-      width="680px"
-      align-center
-      destroy-on-close
-      class="app-dialog"
+    <!-- 入驻申请详情（整页，不再是弹窗） -->
+    <SubPage
+      v-if="panel === 'detail'"
+      title="入驻申请详情"
+      :subtitle="`申请单号：${detailData?.applicationNo || '—'}`"
+      :loading="detailLoading"
+      @back="closePanel"
     >
-      <template #header>
-        <div class="dialog-header">
-          <span class="dialog-bar"></span>
-          <div class="dialog-titles">
-            <h3>入驻申请详情</h3>
-            <p>申请单号：{{ detailData?.applicationNo || '—' }}</p>
-          </div>
-          <el-tag v-if="detailData" :type="statusTag(detailData.status)" effect="light" size="small">
-            {{ statusLabel(detailData.status) }}
-          </el-tag>
-        </div>
+      <template #badge>
+        <el-tag v-if="detailData" :type="statusTag(detailData.status)" effect="light" size="small">
+          {{ statusLabel(detailData.status) }}
+        </el-tag>
       </template>
 
-      <div v-if="detailData" v-loading="detailLoading" class="detail-body">
+      <div v-if="detailData" class="detail-body">
         <!-- 店铺 + 状态概览 -->
         <div class="hero-card">
           <div class="hero-left">
@@ -372,16 +386,29 @@ onMounted(() => {
         <div class="detail-section-title">申请信息</div>
         <el-descriptions :column="2" border class="detail-desc">
           <el-descriptions-item label="店铺名称" :span="2">{{ detailData.shopName || '—' }}</el-descriptions-item>
-          <!-- 实名：与「联系人」并列但含义不同 —— 联系人是「有事找谁」，实名是开店这个人；
-               注册开店后它会被写到店主账号上（商家详情「实名」那格同源） -->
-          <el-descriptions-item label="实名">
-            <span v-if="detailData.realName">{{ detailData.realName }}</span>
+          <el-descriptions-item label="信用代码">
+            <span v-if="detailData.creditCode" class="mono-text">{{ detailData.creditCode }}</span>
             <span v-else class="muted-text">未填写</span>
           </el-descriptions-item>
           <el-descriptions-item label="联系人">{{ detailData.contactName || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="店铺地址" :span="2">
+            <span v-if="detailData.shopAddress">{{ detailData.shopAddress }}</span>
+            <span v-else class="muted-text">未填写</span>
+          </el-descriptions-item>
           <el-descriptions-item label="联系电话">{{ detailData.phone || '—' }}</el-descriptions-item>
           <el-descriptions-item label="主营类目">{{ detailData.category || '—' }}</el-descriptions-item>
-          <el-descriptions-item label="申请时间">{{ formatTime(detailData.createdAt) }}</el-descriptions-item>
+          <el-descriptions-item label="申请时间" :span="2">{{ formatTime(detailData.createdAt) }}</el-descriptions-item>
+          <el-descriptions-item label="营业执照" :span="2">
+            <el-image
+              v-if="detailData.businessLicense"
+              :src="detailData.businessLicense"
+              :preview-src-list="[detailData.businessLicense]"
+              fit="cover"
+              class="license-thumb"
+              preview-teleported
+            />
+            <span v-else class="muted-text">未上传</span>
+          </el-descriptions-item>
           <el-descriptions-item label="店铺简介" :span="2">
             <span v-if="detailData.intro">{{ detailData.intro }}</span>
             <span v-else class="muted-text">未填写</span>
@@ -463,33 +490,28 @@ onMounted(() => {
       </div>
 
       <template #footer>
-        <el-button @click="detailVisible = false">关闭</el-button>
+        <el-button @click="closePanel">返回列表</el-button>
         <template v-if="detailData?.status === 'pending'">
           <el-button type="danger" plain @click="openReview(detailData, 'reject')">驳回</el-button>
           <el-button type="primary" @click="openReview(detailData, 'approve')">通过并生成注册码</el-button>
         </template>
       </template>
-    </el-dialog>
+    </SubPage>
 
-    <!-- 审核弹窗 -->
-    <el-dialog
-      v-model="reviewVisible"
-      width="480px"
-      align-center
-      destroy-on-close
-      class="app-dialog"
+    <!-- 审核入驻申请（整页） -->
+    <SubPage
+      v-if="panel === 'review'"
+      title="审核入驻申请"
+      :subtitle="`${reviewForm.shopName} · ${reviewForm.applicationNo}`"
+      @back="switchPanel('detail', { id: reviewForm.id })"
     >
-      <template #header>
-        <div class="dialog-header">
-          <span class="dialog-bar"></span>
-          <div class="dialog-titles">
-            <h3>审核入驻申请</h3>
-            <p>{{ reviewForm.shopName }} · {{ reviewForm.applicationNo }}</p>
-          </div>
-        </div>
-      </template>
-
-      <el-form ref="reviewFormRef" :model="reviewForm" :rules="reviewRules" label-width="88px">
+      <el-form
+        ref="reviewFormRef"
+        :model="reviewForm"
+        :rules="reviewRules"
+        label-width="88px"
+        class="review-form"
+      >
         <el-form-item label="审核结果">
           <el-radio-group v-model="reviewForm.action" @change="onActionChange">
             <el-radio-button value="approve">通过</el-radio-button>
@@ -519,7 +541,7 @@ onMounted(() => {
       </div>
 
       <template #footer>
-        <el-button @click="reviewVisible = false">取消</el-button>
+        <el-button @click="switchPanel('detail', { id: reviewForm.id })">取消</el-button>
         <el-button
           :type="reviewForm.action === 'reject' ? 'danger' : 'primary'"
           :loading="reviewing"
@@ -528,7 +550,7 @@ onMounted(() => {
           {{ reviewForm.action === 'reject' ? '确认驳回' : '确认通过' }}
         </el-button>
       </template>
-    </el-dialog>
+    </SubPage>
   </div>
 </template>
 
@@ -567,25 +589,10 @@ onMounted(() => {
 }
 
 .panel-title {
-  font-size: var(--app-fs-lg);
+  font-size: var(--app-fs-md);
   font-weight: 600;
-  color: #303133;
-  position: relative;
-  padding-left: 10px;
+  color: var(--app-text);
 }
-
-.panel-title::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 3px;
-  height: 16px;
-  border-radius: 2px;
-  background: linear-gradient(180deg, #4facfe, #2f80ed);
-}
-
 :deep(.el-table) {
   border-radius: 8px;
   overflow: hidden;
@@ -603,45 +610,9 @@ onMounted(() => {
   margin-top: 20px;
 }
 
-/* ===== 详情弹窗 ===== */
+/* ===== 详情（整页） ===== */
 .detail-body {
-  max-height: 62vh;
-  overflow-y: auto;
-  padding-right: 4px;
-}
-
-.dialog-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.dialog-bar {
-  width: 4px;
-  height: 34px;
-  border-radius: 2px;
-  background: linear-gradient(180deg, #409eff, #2563eb);
-  flex-shrink: 0;
-}
-
-.dialog-titles {
-  flex: 1;
   min-width: 0;
-}
-
-.dialog-titles h3 {
-  margin: 0 0 4px;
-  font-size: var(--app-fs-lg);
-  font-weight: 600;
-  color: #1f2937;
-}
-
-.dialog-titles p {
-  margin: 0;
-  font-size: var(--app-fs-xs);
-  color: #909399;
-  line-height: 1.4;
-  word-break: break-all;
 }
 
 .hero-card {
@@ -872,6 +843,11 @@ onMounted(() => {
 }
 
 /* 审核弹窗提示条 */
+.review-form,
+.review-notice {
+  max-width: 640px;
+}
+
 .review-notice {
   margin-top: 4px;
   padding: 9px 12px;
@@ -895,6 +871,14 @@ onMounted(() => {
 
 .mono-text {
   font-family: 'JetBrains Mono', Consolas, Menlo, monospace;
+}
+
+.license-thumb {
+  width: 96px;
+  height: 96px;
+  border-radius: 8px;
+  border: 1px solid #e5e7eb;
+  cursor: zoom-in;
 }
 
 /* 窄屏：概览条收成一列 */

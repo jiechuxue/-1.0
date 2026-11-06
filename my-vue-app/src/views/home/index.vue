@@ -10,10 +10,11 @@ import {
   TrendCharts,
   Van,
   Clock,
-  WarningFilled,
+  Warning,
   Service,
   ChatDotRound,
-  UserFilled
+  User,
+  ArrowRight
 } from '@element-plus/icons-vue'
 import { getProductList } from '@/api/product'
 import { getOrderList } from '@/api/order'
@@ -324,7 +325,7 @@ onMounted(() => {
   <div class="dashboard" v-loading="loading">
     <!-- 账号被封禁：横幅提示 + 解禁申请入口（未封禁时整块不渲染） -->
     <div v-if="banBanner" class="ban-banner" :class="`is-${banBanner.tone}`">
-      <el-icon class="ban-icon"><WarningFilled /></el-icon>
+      <el-icon class="ban-icon"><Warning /></el-icon>
       <div class="ban-body">
         <div class="ban-title">{{ banBanner.title }}</div>
         <div class="ban-desc">{{ banBanner.desc }}</div>
@@ -352,55 +353,55 @@ onMounted(() => {
 
     <!-- 统计卡片（纯展示，不承担跳转） -->
     <div class="stat-cards">
-      <div class="stat-card">
-        <div class="stat-icon product">
-          <el-icon><Goods /></el-icon>
+      <div class="stat-card product">
+        <div class="stat-top">
+          <span class="stat-label">在售商品</span>
+          <span class="stat-icon">
+            <el-icon><Goods /></el-icon>
+          </span>
         </div>
-        <div class="stat-info">
-          <div class="stat-value">{{ display.productCount }}</div>
-          <div class="stat-label">在售商品</div>
-        </div>
+        <div class="stat-value">{{ display.productCount }}</div>
       </div>
 
-      <div class="stat-card">
-        <div class="stat-icon order">
-          <el-icon><List /></el-icon>
+      <div class="stat-card order">
+        <div class="stat-top">
+          <span class="stat-label">订单总数</span>
+          <span class="stat-icon">
+            <el-icon><List /></el-icon>
+          </span>
         </div>
-        <div class="stat-info">
-          <div class="stat-value">{{ display.orderCount }}</div>
-          <div class="stat-label">订单总数</div>
-        </div>
+        <div class="stat-value">{{ display.orderCount }}</div>
       </div>
 
-      <div class="stat-card">
-        <div class="stat-icon sales">
-          <el-icon><Money /></el-icon>
+      <div class="stat-card sales">
+        <div class="stat-top">
+          <span class="stat-label">累计销售额</span>
+          <span class="stat-icon">
+            <el-icon><Money /></el-icon>
+          </span>
         </div>
-        <div class="stat-info">
-          <div class="stat-value">¥{{ formatMoney(display.totalSales) }}</div>
-          <div class="stat-label">累计销售额</div>
-        </div>
+        <div class="stat-value money">¥{{ formatMoney(display.totalSales) }}</div>
       </div>
 
-      <div class="stat-card">
-        <div class="stat-icon pending">
-          <el-icon><Van /></el-icon>
+      <div class="stat-card pending">
+        <div class="stat-top">
+          <span class="stat-label">待发货</span>
+          <span class="stat-icon">
+            <el-icon><Van /></el-icon>
+          </span>
         </div>
-        <div class="stat-info">
-          <div class="stat-value">{{ display.pendingShipCount }}</div>
-          <div class="stat-label">待发货</div>
-        </div>
+        <div class="stat-value">{{ display.pendingShipCount }}</div>
       </div>
 
       <!-- 累计利润：只有店主（非员工账号）可见，店员不展示 -->
-      <div v-if="isOwner" class="stat-card" title="纯利 ≈ 销售额 × 毛利率">
-        <div class="stat-icon profit">
-          <el-icon><Coin /></el-icon>
+      <div v-if="isOwner" class="stat-card profit" title="纯利 ≈ 销售额 × 毛利率">
+        <div class="stat-top">
+          <span class="stat-label">累计利润</span>
+          <span class="stat-icon">
+            <el-icon><Coin /></el-icon>
+          </span>
         </div>
-        <div class="stat-info">
-          <div class="stat-value">¥{{ formatMoney(display.totalProfit) }}</div>
-          <div class="stat-label">累计利润</div>
-        </div>
+        <div class="stat-value money">¥{{ formatMoney(display.totalProfit) }}</div>
       </div>
     </div>
 
@@ -493,6 +494,7 @@ onMounted(() => {
             <div class="action-name">管理商品</div>
             <div class="action-desc">维护在售商品信息</div>
           </div>
+          <el-icon class="action-arrow"><ArrowRight /></el-icon>
         </div>
         <div class="action-card" @click="go('/merchant/orders')">
           <div class="action-icon order">
@@ -502,6 +504,7 @@ onMounted(() => {
             <div class="action-name">处理订单</div>
             <div class="action-desc">发货与订单管理</div>
           </div>
+          <el-icon class="action-arrow"><ArrowRight /></el-icon>
         </div>
         <div class="action-card" @click="go('/merchant/aftersales')">
           <div class="action-icon aftersales">
@@ -511,15 +514,17 @@ onMounted(() => {
             <div class="action-name">售后处理</div>
             <div class="action-desc">同意退款与售后答疑</div>
           </div>
+          <el-icon class="action-arrow"><ArrowRight /></el-icon>
         </div>
         <div v-if="isOwner" class="action-card" @click="go('/merchant/staff')">
           <div class="action-icon staff">
-            <el-icon><UserFilled /></el-icon>
+            <el-icon><User /></el-icon>
           </div>
           <div class="action-text">
             <div class="action-name">店员管理</div>
             <div class="action-desc">添加店员与分配账号</div>
           </div>
+          <el-icon class="action-arrow"><ArrowRight /></el-icon>
         </div>
         <div class="action-card" @click="go('/merchant/messages')">
           <div class="action-icon message">
@@ -529,6 +534,7 @@ onMounted(() => {
             <div class="action-name">消息中心</div>
             <div class="action-desc">查看系统通知与留言</div>
           </div>
+          <el-icon class="action-arrow"><ArrowRight /></el-icon>
         </div>
       </div>
     </div>
@@ -544,7 +550,7 @@ onMounted(() => {
     >
       <template #header>
         <div class="unban-header">
-          <el-icon class="unban-icon"><WarningFilled /></el-icon>
+          <el-icon class="unban-icon"><Warning /></el-icon>
           <div class="unban-titles">
             <h3>提交解禁申请</h3>
             <p>说明整改情况，管理员审核通过后账号即解除封禁</p>
@@ -739,8 +745,8 @@ onMounted(() => {
   border-radius: var(--r-lg);
   color: #fff;
   overflow: hidden;
-  background: linear-gradient(118deg, #0e2f52 0%, #1b4c86 46%, #2f80ed 100%);
-  box-shadow: 0 16px 34px -16px rgba(16, 42, 74, 0.55);
+  background: linear-gradient(118deg, #1e40af 0%, #2563eb 55%, #3b82f6 100%);
+  box-shadow: 0 16px 34px -18px rgba(30, 64, 175, 0.6);
 }
 
 /* 网格纹理，和登录页的背景纹理呼应 */
@@ -748,15 +754,15 @@ onMounted(() => {
   content: '';
   position: absolute;
   inset: 0;
-  opacity: 0.4;
-  background-image: linear-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  opacity: 0.35;
+  background-image: linear-gradient(rgba(255, 255, 255, 0.1) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.1) 1px, transparent 1px);
   background-size: 40px 40px;
   mask-image: linear-gradient(115deg, black, transparent 68%);
   -webkit-mask-image: linear-gradient(115deg, black, transparent 68%);
 }
 
-/* 右下角暖色光斑，呼应认证页的橙色点缀 */
+/* 右下角浅蓝光斑，让蓝色横幅有呼吸感 */
 .welcome-banner::after {
   content: '';
   position: absolute;
@@ -765,7 +771,7 @@ onMounted(() => {
   width: 280px;
   height: 280px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 184, 108, 0.34), transparent 66%);
+  background: radial-gradient(circle, rgba(147, 197, 253, 0.38), transparent 66%);
 }
 
 .welcome-text {
@@ -797,17 +803,13 @@ onMounted(() => {
   place-items: center;
   font-size: calc(29px * var(--fs-scale));
   color: #fff;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.14);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  backdrop-filter: blur(6px);
 }
 
 /* ---------- 统计卡 ---------- */
 .stat-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(calc(228px * var(--fs-scale)), 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(calc(196px * var(--fs-scale)), 1fr));
+  gap: 12px;
   margin-bottom: 18px;
 }
 
@@ -816,79 +818,102 @@ onMounted(() => {
   margin-bottom: 18px;
 }
 
+/* KPI 卡：标签在上、数字在下，右上角是浅色图标片，避免整块高饱和色压住信息 */
 .stat-card {
+  position: relative;
+  overflow: hidden;
+  padding: 16px 17px 18px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
-  padding: 18px 20px;
-  display: flex;
-  align-items: center;
-  gap: 15px;
   box-shadow: var(--sh-sm);
-  /* 统计卡不承担跳转：只加深阴影，不上浮、不给 pointer，
-     避免在视觉上暗示「可以点进去」（订单列表同理，见 .order-item） */
+  /* 统计卡不承担跳转：只加深阴影，不上浮、不给 pointer */
   transition: box-shadow 0.26s var(--ease), border-color 0.26s var(--ease);
+}
+
+.stat-card.product {
+  --stat-accent: #2563eb;
+  --stat-glow: rgba(37, 99, 235, 0.12);
+}
+.stat-card.order {
+  --stat-accent: #0284c7;
+  --stat-glow: rgba(2, 132, 199, 0.12);
+}
+.stat-card.sales {
+  --stat-accent: #4f46e5;
+  --stat-glow: rgba(79, 70, 229, 0.12);
+}
+.stat-card.pending {
+  --stat-accent: #3b82f6;
+  --stat-glow: rgba(59, 130, 246, 0.12);
+}
+.stat-card.profit {
+  --stat-accent: #0891b2;
+  --stat-glow: rgba(8, 145, 178, 0.12);
+}
+
+/* 右上角一层极淡的同色光晕，给白卡一点可看的层次 */
+.stat-card::after {
+  content: '';
+  position: absolute;
+  top: -58px;
+  right: -46px;
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--stat-glow), transparent 70%);
+  pointer-events: none;
 }
 
 .stat-card:hover {
   box-shadow: var(--sh-md);
-  border-color: #dbe7f8;
+  border-color: var(--c-brand-200);
 }
 
-.stat-icon {
-  width: 50px;
-  height: 50px;
-  border-radius: 15px;
+.stat-top {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
-  justify-content: center;
-  font-size: calc(23px * var(--fs-scale));
-  color: #fff;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.stat-label {
+  font-size: calc(12.5px * var(--fs-scale));
+  font-weight: 500;
+  color: var(--t-3);
+  letter-spacing: 0.2px;
+}
+
+/* 纯线性图标：不套底色块，只保留线条和单色 */
+.stat-icon {
+  display: grid;
+  place-items: center;
   flex-shrink: 0;
-}
-
-/* 四个图标取中等饱和度的协调色，替代原先的荧光绿/荧光粉 */
-.stat-icon.product {
-  background: linear-gradient(135deg, #4facfe, #2f80ed);
-  box-shadow: 0 10px 20px -8px rgba(47, 128, 237, 0.7);
-}
-.stat-icon.order {
-  background: linear-gradient(135deg, #5ec2b8, #2fa89a);
-  box-shadow: 0 10px 20px -8px rgba(47, 168, 154, 0.7);
-}
-.stat-icon.sales {
-  background: linear-gradient(135deg, #ffc07a, #f59b45);
-  box-shadow: 0 10px 20px -8px rgba(245, 155, 69, 0.7);
-}
-.stat-icon.pending {
-  background: linear-gradient(135deg, #f79a8a, #e8544f);
-  box-shadow: 0 10px 20px -8px rgba(232, 84, 79, 0.7);
-}
-.stat-icon.profit {
-  background: linear-gradient(135deg, #5fce8c, #2fa86a);
-  box-shadow: 0 10px 20px -8px rgba(47, 168, 106, 0.7);
-}
-
-.stat-info {
-  min-width: 0;
+  font-size: calc(22px * var(--fs-scale));
+  color: var(--stat-accent);
 }
 
 .stat-value {
-  font-size: calc(25px * var(--fs-scale));
-  font-weight: 700;
-  line-height: 1.15;
+  position: relative;
+  z-index: 1;
+  margin-top: 12px;
+  font-size: calc(26px * var(--fs-scale));
+  font-weight: 800;
+  line-height: 1.12;
   color: var(--t-1);
-  letter-spacing: -0.3px;
+  letter-spacing: -0.4px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.stat-label {
-  font-size: calc(12.5px * var(--fs-scale));
-  color: var(--t-3);
-  margin-top: 3px;
+/* 金额位数多，单独缩一档字号，避免 ¥ 金额被省略号截断 */
+.stat-value.money {
+  font-size: calc(22px * var(--fs-scale));
+  letter-spacing: -0.6px;
 }
 
 .dual-panel {
@@ -939,7 +964,7 @@ onMounted(() => {
   width: 3px;
   height: 15px;
   border-radius: 2px;
-  background: linear-gradient(180deg, #4facfe, #2f80ed);
+  background: linear-gradient(180deg, #60a5fa, #2563eb);
 }
 
 .warn-badge {
@@ -1066,16 +1091,16 @@ onMounted(() => {
 /* ---------- 快捷操作 ---------- */
 .quick-actions {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(calc(236px * var(--fs-scale)), 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(calc(200px * var(--fs-scale)), 1fr));
+  gap: 12px;
 }
 
 .action-card {
   display: flex;
   align-items: center;
-  gap: 13px;
-  padding: 16px 18px;
-  background: var(--bg-soft);
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   cursor: pointer;
@@ -1084,47 +1109,52 @@ onMounted(() => {
 }
 
 .action-card:hover {
-  background: var(--c-brand-50);
+  background: linear-gradient(180deg, #ffffff, #f8fbff);
   border-color: var(--c-brand-200);
   transform: translateY(-2px);
-  box-shadow: var(--sh-sm);
+  box-shadow: 0 14px 28px -22px rgba(21, 46, 84, 0.4);
 }
 
 .action-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 13px;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
   font-size: calc(21px * var(--fs-scale));
   flex-shrink: 0;
 }
 
+/* 与上方 KPI 卡同一套线性图标，只靠线条颜色区分 */
 .action-icon.product {
-  background: linear-gradient(135deg, #4facfe, #2f80ed);
-  box-shadow: 0 8px 16px -8px rgba(47, 128, 237, 0.8);
+  color: #2563eb;
 }
-
 .action-icon.order {
-  background: linear-gradient(135deg, #5ec2b8, #2fa89a);
-  box-shadow: 0 8px 16px -8px rgba(47, 168, 154, 0.8);
+  color: #0284c7;
 }
-
 .action-icon.aftersales {
-  background: linear-gradient(135deg, #ffc07a, #f59b45);
-  box-shadow: 0 8px 16px -8px rgba(245, 155, 69, 0.8);
+  color: #4f46e5;
 }
-
 .action-icon.staff {
-  background: linear-gradient(135deg, #a78bfa, #7c5cf5);
-  box-shadow: 0 8px 16px -8px rgba(124, 92, 245, 0.8);
+  color: #3b82f6;
+}
+.action-icon.message {
+  color: #0891b2;
 }
 
-.action-icon.message {
-  background: linear-gradient(135deg, #8ec5fc, #5b8ee8);
-  box-shadow: 0 8px 16px -8px rgba(91, 142, 232, 0.8);
+.action-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.action-arrow {
+  flex-shrink: 0;
+  font-size: 15px;
+  color: #b9c7db;
+  transition: transform 0.24s var(--ease), color 0.24s var(--ease);
+}
+
+.action-card:hover .action-arrow {
+  color: var(--c-brand);
+  transform: translateX(3px);
 }
 
 .action-name {

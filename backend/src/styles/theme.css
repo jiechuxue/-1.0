@@ -9,25 +9,38 @@
   /* 圆角 */
   --app-radius-sm: 8px;
   --app-radius: 10px;
-  --app-radius-lg: 14px;
-  --app-radius-xl: 16px;
+  --app-radius-lg: 12px;
+  --app-radius-xl: 14px;
 
   /* 颜色 */
   --app-primary: #2563eb;
-  --app-primary-light: #409eff;
-  --app-primary-soft: #eef4ff;
-  --app-bg: #f5f7fa;
+  --app-primary-light: #4a83f0;
+  --app-primary-soft: #eff4ff;
+  /* 页面底色压得很淡，卡片靠「1px 描边 + 极淡投影」分层 */
+  --app-bg: #f5f6f8;
   --app-surface: #ffffff;
-  --app-border: #e8edf5;
-  --app-border-soft: #f0f3f8;
-  --app-text: #1f2937;
-  --app-text-regular: #5b6472;
-  --app-text-muted: #909399;
+  /* 侧边栏：纯白，与内容区底色拉开半档，靠右侧 1px 描边分区 */
+  --app-aside-bg: #ffffff;
+  --app-border: #eef0f4;
+  --app-border-soft: #f4f6f9;
+  /* 卡片统一投影：只压出一条边，别抢描边的活 */
+  --app-card-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  --app-text: #1d2129;
+  --app-text-regular: #4e5969;
+  --app-text-muted: #86909c;
 
-  /* 阴影 */
-  --app-shadow-sm: 0 2px 10px rgba(15, 23, 42, 0.05);
-  --app-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
-  --app-shadow-lg: 0 18px 44px rgba(15, 23, 42, 0.14);
+  /* 语义色：图表 / 涨跌 / 状态共用一套柔和色，避免页面各调各的 */
+  --app-success: #00b42a;
+  --app-danger: #f76560;
+  --app-warning: #ff9a2e;
+  --app-chart-bar: #6b8eec;
+  --app-chart-bar-2: #9db6f5;
+
+  /* 阴影：只做「极淡的浮起感」，主要分层交给描边 */
+  --app-shadow-xs: 0 1px 2px rgba(20, 30, 50, 0.03);
+  --app-shadow-sm: 0 1px 3px rgba(20, 30, 50, 0.04);
+  --app-shadow: 0 4px 16px rgba(20, 30, 50, 0.06);
+  --app-shadow-lg: 0 12px 32px rgba(20, 30, 50, 0.1);
 
   /* Element Plus 主色跟随主题 */
   --el-color-primary: #2563eb;
@@ -35,8 +48,12 @@
   --el-color-primary-light-5: #7ba2f5;
   --el-color-primary-light-7: #abc3f9;
   --el-color-primary-light-8: #c3d4fb;
-  --el-color-primary-light-9: #eef4ff;
-  --el-border-radius-base: 9px;
+  --el-color-primary-light-9: #eff4ff;
+  --el-color-success: var(--app-success);
+  --el-color-danger: var(--app-danger);
+  --el-color-warning: var(--app-warning);
+  --el-border-radius-base: 8px;
+  --el-border-color-lighter: var(--app-border);
 }
 
 /* ===== 字体大小档位 =====
@@ -133,15 +150,15 @@ body {
 }
 
 .el-button--primary:not(.is-link):not(.is-disabled):hover {
-  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.24);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.2);
 }
 
 .el-button--success:not(.is-link):not(.is-disabled):hover {
-  box-shadow: 0 6px 16px rgba(103, 194, 58, 0.24);
+  box-shadow: 0 4px 12px rgba(0, 180, 42, 0.2);
 }
 
 .el-button--danger:not(.is-link):not(.is-disabled):hover {
-  box-shadow: 0 6px 16px rgba(245, 108, 108, 0.24);
+  box-shadow: 0 4px 12px rgba(247, 101, 96, 0.2);
 }
 
 /* 链接式按钮（表格操作列用得多）字重略提高，避免太细看不清 */
@@ -183,20 +200,39 @@ body {
 }
 
 /* ===== 表格 ===== */
+/* 参考画风的表格：表头极浅灰、文字压暗变淡、行高留白大、分割线几乎看不见 */
 .el-table {
   border-radius: var(--app-radius-sm);
   color: var(--app-text-regular);
+  --el-table-header-bg-color: #f7f8fa;
+  --el-table-border-color: var(--app-border-soft);
+  --el-table-row-hover-bg-color: #f8fafc;
+  font-size: var(--app-fs-sm);
 }
 
 .el-table th.el-table__cell {
-  background: #fafbfd !important;
-  color: #5b6472;
-  font-weight: 600;
+  background: #f7f8fa !important;
+  color: var(--app-text-muted);
+  font-weight: 500;
 }
 
 .el-table td.el-table__cell,
 .el-table th.el-table__cell {
   border-bottom: 1px solid var(--app-border-soft);
+}
+
+/* 行高：参考画风的表格留白更大，行与行之间更透气 */
+.el-table td.el-table__cell {
+  padding: 11px 0;
+}
+
+.el-table th.el-table__cell {
+  padding: 9px 0;
+}
+
+.el-table th.el-table__cell > .cell {
+  font-size: var(--app-fs-xs);
+  letter-spacing: 0.02em;
 }
 
 .el-table--border .el-table__cell {
@@ -209,7 +245,7 @@ body {
 }
 
 .el-table__body tr:hover > td.el-table__cell {
-  background: #f7faff !important;
+  background: #f8fafc !important;
 }
 
 .el-table__empty-text {
@@ -241,7 +277,7 @@ body {
 .el-pagination.is-background .el-pager li.is-active {
   background: var(--app-primary);
   color: #fff;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.22);
 }
 
 /* ===== 弹窗（teleport 到 body，只有全局样式能稳定命中）===== */
@@ -361,50 +397,39 @@ body {
   box-sizing: border-box;
 }
 
-/* 通用白色面板 */
+/* 通用白色面板：白底 + 1px 极淡描边 + 一层几乎看不见的投影 */
 .app-panel {
   background: var(--app-surface);
+  border: 1px solid var(--app-border);
   border-radius: var(--app-radius-lg);
-  padding: 20px;
-  box-shadow: var(--app-shadow-sm);
-  transition: box-shadow 0.28s ease;
+  padding: 18px 20px;
+  box-shadow: var(--app-card-shadow);
+  transition: border-color 0.24s ease;
 }
 
 .app-panel:hover {
-  box-shadow: var(--app-shadow);
+  border-color: #e6eaf1;
 }
 
-/* 面板标题：蓝色竖条 */
+/* 面板标题：纯文字（原来那条蓝色竖条拿掉了，画风更安静） */
 .app-panel-title {
-  position: relative;
-  padding-left: 11px;
-  font-size: var(--app-fs-lg);
+  font-size: var(--app-fs-md);
   font-weight: 600;
   color: var(--app-text);
-}
-
-.app-panel-title::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 3px;
-  height: 16px;
-  border-radius: 2px;
-  background: linear-gradient(180deg, #4facfe, var(--app-primary));
+  letter-spacing: 0.01em;
 }
 
 /* ===== 通用数量标签（列表页的「xx总数 N」）=====
-   各页共用，别再各写一套；数字用 <b> 包裹即可放大 */
+   各页共用，别再各写一套；数字用 <b> 包裹即可放大。
+   造型跟着整体画风走：淡蓝底 + 主色字 + 小圆角，不用大胶囊。 */
 .total-chip {
   display: inline-flex;
   align-items: center;
-  padding: 6px 14px;
-  border-radius: 999px;
+  padding: 5px 12px;
+  border-radius: var(--app-radius-sm);
   background: var(--app-primary-soft);
-  color: var(--app-primary-light);
-  font-size: var(--app-fs-sm);
+  color: var(--app-primary);
+  font-size: var(--app-fs-xs);
   line-height: 1.2;
   white-space: nowrap;
 }
@@ -412,6 +437,7 @@ body {
 .total-chip b {
   margin: 0 2px;
   font-size: var(--app-fs-lg);
+  font-weight: 600;
 }
 
 /* ===== 界面设置弹层（头像旁的齿轮）=====

@@ -8,8 +8,12 @@ import { Search, Refresh, View, InfoFilled } from '@element-plus/icons-vue'
 import { formatTime } from '@/utils/format'
 import { loadPageSize, savePageSize } from '@/utils/tablePrefs'
 import { resolveImage } from '@/utils/image'
+import SubPage from '@/components/SubPage.vue'
+import { useSubPage } from '@/composables/useSubPage'
 
 const router = useRouter()
+// 详情 / 发货不再是弹窗，而是同一路由下的一层页面（?panel=detail|ship&id=xx）
+const { panel, panelId, openPanel, closePanel } = useSubPage()
 
 // 查询参数
 const queryParams = reactive({
@@ -163,21 +167,17 @@ const handleCurrentChange = (page) => {
   fetchList()
 }
 
-// 详情弹窗
-const detailVisible = ref(false)
+// 订单详情（整页）
 const detailData = ref({})
 const detailLoading = ref(false)
 
-// 点开先用手上的列表数据立刻渲染（不转圈），再拉一次详情把字段补全。
-// 列表和详情接口现在都会带买家/地址，理论上数据一致；这里仍以后端详情为准，
-// 万一以后列表裁剪了字段，弹窗也不会半残。
-const handleView = async (row) => {
-  detailData.value = { ...row }
-  detailVisible.value = true
+// 拉详情：fallback 是列表里已有的那份数据，先渲染出来，再以后端详情补全
+const loadDetail = async (id, fallback = null) => {
+  if (fallback) detailData.value = { ...fallback }
   detailLoading.value = true
   try {
-    const res = await getOrderDetail(row.id)
-    if (res) detailData.value = { ...row, ...res }
+    const res = await getOrderDetail(id)
+    if (res) detailData.value = { ...(fallback || {}), ...res }
   } catch (e) {
     // 详情拉取失败就沿用列表数据，不打断查看
   } finally {
@@ -185,6 +185,13 @@ const handleView = async (row) => {
   }
   // 店名 / 处理人姓名还要拿 id 再查一次，放到详情渲染之后再补，不拖慢首屏
   resolveExtras(detailData.value)
+}
+
+// 点「详情」：先用手上的列表数据立刻渲染（不转圈），同时把 URL 切到详情子页
+const handleView = (row) => {
+  detailData.value = { ...row }
+  openPanel('detail', { id: row.id })
+  loadDetail(row.id, row)
 }
 
 // 收货地址是否缺失（买家把地址删了）
@@ -342,7 +349,6 @@ const CARRIER_OPTIONS = [
   '其他'
 ]
 
-const shipVisible = ref(false)
 const shipping = ref(false)
 const shipTarget = ref(null)
 const shipForm = reactive({ carrier: '', trackingNo: '' })
@@ -351,7 +357,7 @@ const openShip = (row) => {
   shipTarget.value = row
   shipForm.carrier = row.carrier || ''
   shipForm.trackingNo = row.trackingNo || ''
-  shipVisible.value = true
+  openPanel('ship', { id: row.id })
 }
 
 const submitShip = async () => {
@@ -364,13 +370,13 @@ const submitShip = async () => {
       trackingNo: shipForm.trackingNo.trim() || undefined
     })
     ElMessage.success('已发货')
-    shipVisible.value = false
-    await fetchList()
-    // 详情弹窗正开着同一单就同步刷新，免得还显示「未发货」
-    if (detailVisible.value && detailData.value?.id === id) {
+    // 详情里存着同一单就先把它刷新，免得返回列表再点开还显示「未发货」
+    if (detailData.value?.id === id) {
       const fresh = await getOrderDetail(id).catch(() => null)
       if (fresh) detailData.value = { ...detailData.value, ...fresh }
     }
+    await closePanel()
+    await fetchList()
   } catch (e) {
     // 错误已由响应拦截器统一处理
   } finally {
@@ -378,15 +384,35 @@ const submitShip = async () => {
   }
 }
 
+// 直接刷新 / 从外部链接进来时，URL 里可能还停在某个子页面，按 id 把内容补回来
+const restorePanel = async () => {
+  if (!panelId.value) return
+  if (panel.value === 'detail') {
+    loadDetail(panelId.value)
+    return
+  }
+  if (panel.value === 'ship') {
+    const o = await getOrderDetail(panelId.value).catch(() => null)
+    if (o) {
+      shipTarget.value = o
+      shipForm.carrier = o.carrier || ''
+      shipForm.trackingNo = o.trackingNo || ''
+    } else {
+      shipTarget.value = { id: Number(panelId.value) }
+    }
+  }
+}
+
 onMounted(() => {
   fetchList()
+  restorePanel()
 })
 </script>
 
 <template>
   <div class="orders-page">
     <!-- 搜索筛选栏 -->
-    <div class="search-bar">
+    <div v-show="!panel" class="search-bar">
       <el-form :inline="true" class="search-form">
         <el-form-item label="订单号">
           <el-input
@@ -420,7 +446,7 @@ onMounted(() => {
     </div>
 
     <!-- 数据表格 -->
-    <div class="table-panel">
+    <div v-show="!panel" class="table-panel">
       <div class="panel-header">
         <span class="panel-title">订单列表</span>
         <div class="total-chip">
@@ -434,36 +460,36 @@ onMounted(() => {
         style="width: 100%"
         empty-text="暂无订单数据"
       >
-        <el-table-column prop="orderNo" label="订单号" min-width="170" show-overflow-tooltip />
-        <el-table-column prop="productName" label="商品名" min-width="100" show-overflow-tooltip />
-        <el-table-column label="买家" min-width="95" show-overflow-tooltip>
+        <el-table-column prop="orderNo" label="订单号" min-width="160" show-overflow-tooltip />
+        <el-table-column prop="productName" label="商品名" min-width="86" show-overflow-tooltip />
+        <el-table-column label="买家" min-width="92" show-overflow-tooltip>
           <template #default="{ row }">
             <!-- 昵称优先，退到用户名；都没有（账号被删）才显示裸 ID -->
             <span v-if="buyerName(row)">{{ buyerName(row) }}</span>
             <span v-else class="muted-text">ID {{ row.userId }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="merchantId" label="商家ID" min-width="75" align="center" />
-        <el-table-column label="单价" min-width="110" align="right">
+        <el-table-column prop="merchantId" label="商家ID" min-width="68" align="center" />
+        <el-table-column label="单价" min-width="96" align="right">
           <template #default="{ row }">{{ formatMoney(row.price) }}</template>
         </el-table-column>
-        <el-table-column prop="quantity" label="数量" min-width="55" align="center" />
-        <el-table-column label="总金额" min-width="110" align="right">
+        <el-table-column prop="quantity" label="数量" min-width="52" align="center" />
+        <el-table-column label="总金额" min-width="98" align="right">
           <template #default="{ row }">
             <span class="amount-text">{{ formatMoney(row.totalAmount) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="状态" min-width="80" align="center">
+        <el-table-column label="状态" min-width="88" align="center">
           <template #default="{ row }">
             <el-tag :type="getStatusType(row.status)" effect="light">
               {{ row.status }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="下单时间" min-width="180">
+        <el-table-column label="下单时间" min-width="165">
           <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="175" fixed="right" align="center">
+        <el-table-column label="操作" width="200" fixed="right" align="center">
           <template #default="{ row }">
             <el-button type="primary" link :icon="View" @click="handleView(row)">详情</el-button>
             <!-- 待付款 -->
@@ -519,28 +545,21 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- 订单详情弹窗 -->
-    <el-dialog
-      v-model="detailVisible"
-      width="760px"
-      align-center
-      destroy-on-close
-      class="app-dialog"
+    <!-- 订单详情（整页，不再是弹窗） -->
+    <SubPage
+      v-if="panel === 'detail'"
+      title="订单详情"
+      :subtitle="`订单号：${detailData.orderNo || '—'}`"
+      :loading="detailLoading"
+      @back="closePanel"
     >
-      <template #header>
-        <div class="dialog-header">
-          <span class="dialog-bar"></span>
-          <div class="dialog-titles">
-            <h3>订单详情</h3>
-            <p>订单号：{{ detailData.orderNo || '—' }}</p>
-          </div>
-          <el-tag :type="getStatusType(detailData.status)" effect="light" size="small">
-            {{ detailData.status || '—' }}
-          </el-tag>
-        </div>
+      <template #badge>
+        <el-tag :type="getStatusType(detailData.status)" effect="light" size="small">
+          {{ detailData.status || '—' }}
+        </el-tag>
       </template>
 
-      <div v-loading="detailLoading" class="detail-body">
+      <div class="detail-body">
         <!-- ① 买家信息：谁能看单、发给谁，先把人摆出来 -->
         <div class="detail-section-title">
           买家信息
@@ -730,29 +749,18 @@ onMounted(() => {
       </div>
 
       <template #footer>
-        <el-button @click="detailVisible = false">关闭</el-button>
+        <el-button @click="closePanel">返回列表</el-button>
       </template>
-    </el-dialog>
+    </SubPage>
 
-    <!-- 发货弹窗：填快递公司与运单号 -->
-    <el-dialog
-      v-model="shipVisible"
-      width="460px"
-      align-center
-      destroy-on-close
-      class="app-dialog"
+    <!-- 订单发货（整页）：填快递公司与运单号 -->
+    <SubPage
+      v-if="panel === 'ship'"
+      title="订单发货"
+      :subtitle="`订单号：${shipTarget?.orderNo || '—'}`"
+      @back="closePanel"
     >
-      <template #header>
-        <div class="dialog-header">
-          <span class="dialog-bar"></span>
-          <div class="dialog-titles">
-            <h3>订单发货</h3>
-            <p>订单号：{{ shipTarget?.orderNo || '—' }}</p>
-          </div>
-        </div>
-      </template>
-
-      <el-form label-width="88px">
+      <el-form label-width="88px" class="ship-form">
         <el-form-item label="快递公司">
           <el-select
             v-model="shipForm.carrier"
@@ -781,12 +789,12 @@ onMounted(() => {
       </div>
 
       <template #footer>
-        <el-button @click="shipVisible = false">取消</el-button>
+        <el-button @click="closePanel">取消</el-button>
         <el-button type="primary" :loading="shipping" @click="submitShip">
           确认发货
         </el-button>
       </template>
-    </el-dialog>
+    </SubPage>
   </div>
 </template>
 
@@ -827,25 +835,10 @@ onMounted(() => {
 }
 
 .panel-title {
-  font-size: var(--app-fs-lg);
+  font-size: var(--app-fs-md);
   font-weight: 600;
-  color: #303133;
-  position: relative;
-  padding-left: 10px;
+  color: var(--app-text);
 }
-
-.panel-title::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 3px;
-  height: 16px;
-  border-radius: 2px;
-  background: linear-gradient(180deg, #4facfe, #2f80ed);
-}
-
 /* 金额文本 */
 .amount-text {
   color: #fa8c16;
@@ -881,48 +874,9 @@ onMounted(() => {
   border-left: 3px solid #409eff;
 }
 
-/* 弹窗标题栏（与用户管理/商品页保持一致：蓝色竖条 + 主副标题 + 右侧标签） */
-.dialog-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.dialog-bar {
-  width: 4px;
-  height: 34px;
-  border-radius: 2px;
-  background: linear-gradient(180deg, #409eff, #2563eb);
-  flex-shrink: 0;
-}
-
-.dialog-titles {
-  flex: 1;
-  min-width: 0;
-}
-
-.dialog-titles h3 {
-  margin: 0 0 4px;
-  font-size: var(--app-fs-lg);
-  font-weight: 600;
-  color: #1f2937;
-}
-
-.dialog-titles p {
-  margin: 0;
-  font-size: var(--app-fs-xs);
-  color: #909399;
-  line-height: 1.4;
-}
-
-
-/* ===== 详情弹窗：分区与卡片 ===== */
+/* ===== 详情（整页）：分区与卡片 ===== */
 .detail-body {
-  /* 弹窗高度封顶，超高时只在弹窗内部滚动 —— 弹窗是 teleport 到 body 的，
-     不让它无限长把「关闭」按钮推到看不见的地方 */
-  max-height: 62vh;
-  overflow-y: auto;
-  padding-right: 4px;
+  min-width: 0;
 }
 
 .detail-body .detail-section-title:first-child {
@@ -1129,6 +1083,12 @@ onMounted(() => {
 }
 
 /* 发货弹窗提示条 */
+/* 发货页原本在 460px 的弹窗里，改成整页后把表单收窄，别拉成一整条 */
+.ship-form,
+.ship-notice {
+  max-width: 520px;
+}
+
 .ship-notice {
   margin-top: 4px;
   padding: 9px 12px;

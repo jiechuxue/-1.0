@@ -36,7 +36,7 @@ const copy = async () => {
   if (!merchantCode.value) return
   try {
     await navigator.clipboard.writeText(merchantCode.value)
-    ElMessage.success('商家码已复制')
+    ElMessage.success('店员码已复制')
   } catch {
     ElMessage.warning('复制失败，请手动选中复制')
   }
@@ -48,7 +48,7 @@ const generate = async () => {
   try {
     const res = await authApi.generateMyMerchantCode()
     merchantCode.value = res?.merchantCode || ''
-    ElMessage.success('商家码已生成')
+    ElMessage.success('店员码已生成')
   } catch {
     // 拦截器已提示
   } finally {
@@ -62,9 +62,9 @@ onMounted(load)
 <template>
   <div class="shopcode-page">
     <header class="page-head">
-      <h2 class="page-title">商家码</h2>
+      <h2 class="page-title">店员码</h2>
       <p class="page-sub">
-        把商家码发给你的员工，他们在商家端注册时填入即可加入本店，一起管理商品、订单与售后。
+        把店员码发给你的员工，他们在商家端注册时填入即可加入本店，一起管理商品、订单与售后。
       </p>
     </header>
 
@@ -73,7 +73,7 @@ onMounted(load)
         <el-icon><Ticket /></el-icon>
       </div>
       <p class="code-label">
-        {{ merchantName ? merchantName + ' 的商家码' : '本店商家码' }}
+        {{ merchantName ? merchantName + ' 的店员码' : '本店店员码' }}
       </p>
 
       <template v-if="merchantCode">
@@ -84,7 +84,7 @@ onMounted(load)
       </template>
       <!-- 码只给一次：生成后就是本店固定标识，不再提供「重新生成」 -->
       <template v-else>
-        <p class="code-empty">还没有生成商家码</p>
+        <p class="code-empty">还没有生成店员码</p>
         <el-button
           type="primary"
           class="gen-btn"
@@ -92,7 +92,7 @@ onMounted(load)
           :loading="generating"
           @click="generate"
         >
-          生成商家码
+          生成店员码
         </el-button>
       </template>
     </section>
@@ -107,10 +107,10 @@ onMounted(load)
           <strong>商家注册码</strong>：注册商家时<strong>必填</strong>，全站统一，由管理员分发；
         </li>
         <li>
-          <strong>商家码</strong>（本页）：注册时<strong>选填</strong>，每家店一个。填了就加入这家店，
+          <strong>店员码</strong>（本页）：注册时<strong>选填</strong>，每家店一个。填了就加入这家店，
           不填则自己开店；
         </li>
-        <li>商家码生成后<strong>不可更改</strong>，请妥善保存后再发给员工。</li>
+        <li>店员码生成后<strong>不可更改</strong>，请妥善保存后再发给员工。</li>
       </ul>
     </section>
   </div>
@@ -125,13 +125,14 @@ onMounted(load)
 
 .page-title {
   margin: 0 0 6px;
-  font-size: calc(20px * var(--fs-scale));
-  color: var(--c-ink-2);
+  font-size: calc(21px * var(--fs-scale));
+  font-weight: 700;
+  color: var(--t-1);
 }
 
 .page-sub {
   margin: 0;
-  color: #89948f;
+  color: var(--t-3);
   font-size: calc(13px * var(--fs-scale));
   line-height: 1.7;
 }
@@ -144,17 +145,15 @@ onMounted(load)
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
 }
 
+/* 纯线性图标：无底色、无阴影 */
 .code-icon {
   width: 56px;
   height: 56px;
   margin: 0 auto 14px;
   display: grid;
   place-items: center;
-  border-radius: 17px 17px 17px 6px;
-  color: #fff;
-  font-size: calc(26px * var(--fs-scale));
-  background: linear-gradient(135deg, var(--c-brand-bright), #28b4ff);
-  box-shadow: 6px 6px 0 #ffd19b;
+  color: var(--c-brand);
+  font-size: calc(32px * var(--fs-scale));
 }
 
 .code-label {

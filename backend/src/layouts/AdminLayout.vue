@@ -1,17 +1,18 @@
-<script lang="js" setup>
+﻿<script lang="js" setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import MenuTree from '@/components/MenuTree.vue'
+import TagsView from '@/components/TagsView.vue'
 import { DOC_GROUPS } from '@/config/fieldDocs'
 import { LOG_GROUPS } from '@/config/logDocs'
 import { normalizeUserRole, userRoleLabel } from '@/config/userRoles'
 import { menuIcons } from '@/config/menuIcons'
+import { loadCategoryDict } from '@/config/categories'
 import { getMenuTree } from '@/api/menu'
 import {
   Fold,
   Expand,
-  Goods,
   ArrowDown,
   Setting,
   Operation,
@@ -34,12 +35,23 @@ const MESSAGE_TAB_LABELS = { chat: '客服会话', notice: '通知公告' }
 // 非法 / 缺失的 tab 一律归「客服会话」——它是这个页面的主用途
 const normalizeMessageTab = (tab) => (tab === 'notice' ? 'notice' : 'chat')
 
+// 首页运营拆成三个二级菜单（?tab=），值必须与 views/home-settings/index.vue 保持一致
+const HOME_SETTING_TABS = { hot: '热销榜', new: '新品发售', carousel: '轮播图' }
+// 非法 / 缺失的 tab 一律归「热销榜」——它是第一版块
+const normalizeHomeSettingTab = (tab) => (HOME_SETTING_TABS[tab] ? tab : 'hot')
+
 // 侧边栏折叠状态
 const isCollapse = ref(false)
 // 移动端抽屉显隐
 const drawerVisible = ref(false)
 // 是否为移动端（< 768px）
 const isMobile = ref(false)
+
+// 标签栏「刷新当前页」用：改这个值给 <component> 换 key，强制重挂载当前页面
+const viewKey = ref(0)
+const refreshView = () => {
+  viewKey.value += 1
+}
 
 // ⚠ 叶子项 index = 路径（含 ?role=/?tab=/?group= 等 query），el-menu 高亮靠它精确匹配；
 //   「只负责展开、不跳转」的分组父级用 `group-xxx` 伪路径，避免与子项双重高亮。
@@ -184,11 +196,11 @@ const routeLabelMap = {
 // 二级路径 → 父级菜单标题（面包屑要渲染成「系统文档 / 字段说明」两级）
 const parentLabelMap = {
   '/admin/users': '用户管理',
-  '/admin/merchant-applications': '用户管理',
-  '/admin/unban-applications': '用户管理',
-  '/admin/real-name-verifications': '用户管理',
-  '/admin/home-settings': '商品管理',
-  '/admin/flash-sale': '商品管理',
+  '/admin/merchant-applications': '审核管理',
+  '/admin/unban-applications': '审核管理',
+  '/admin/real-name-verifications': '审核管理',
+  '/admin/home-settings': '运营管理',
+  '/admin/flash-sale': '运营管理',
   '/admin/reviews': '商品管理',
   '/admin/brands': '商品管理',
   '/admin/aftersales': '售后管理',
@@ -215,6 +227,10 @@ const currentPageLabel = computed(() => {
   if (route.path === '/admin/messages') {
     return MESSAGE_TAB_LABELS[normalizeMessageTab(route.query.tab)]
   }
+  // 首页运营拆成「热销榜 / 新品发售 / 轮播图」，面包屑跟着细分
+  if (route.path === '/admin/home-settings') {
+    return HOME_SETTING_TABS[normalizeHomeSettingTab(route.query.tab)]
+  }
   return routeLabelMap[route.path]
 })
 
@@ -236,6 +252,10 @@ const activeMenu = computed(() => {
   // 消息中心：?tab= 缺省归「客服会话」，与页面自己的兜底口径一致
   if (route.path === '/admin/messages') {
     return `/admin/messages?tab=${normalizeMessageTab(route.query.tab)}`
+  }
+  // 首页运营：?tab= 缺省归「热销榜」，与页面自己的兜底口径一致
+  if (route.path === '/admin/home-settings') {
+    return `/admin/home-settings?tab=${normalizeHomeSettingTab(route.query.tab)}`
   }
   const keys = groupPageKeys[route.path]
   if (!keys) return route.path
@@ -389,6 +409,9 @@ onMounted(() => {
   unreadTimer = setInterval(refreshMessageUnread, 30000)
   // 侧边栏菜单从后端拉取（失败/为空退回写死兜底，不影响首屏）
   loadMenu()
+  // 商品分类字典也走接口（失败保留 config 里的兜底常量），
+  // 这样「分类管理」里新增/改名后，商品与优惠券的分类下拉立刻跟上
+  loadCategoryDict()
 })
 onUnmounted(() => {
   window.removeEventListener('resize', handleResize)
@@ -402,14 +425,15 @@ onUnmounted(() => {
     <el-aside
       v-if="!isMobile && menuLayout === 'side'"
       class="admin-aside"
-      :width="isCollapse ? '64px' : '220px'"
+      :width="isCollapse ? '72px' : '250px'"
     >
       <!-- Logo 区域 -->
       <div class="logo">
-        <div class="logo-badge">
-          <el-icon><Goods /></el-icon>
+        <div class="logo-badge">商</div>
+        <div v-show="!isCollapse" class="logo-copy">
+          <span class="logo-text">商城后台管理系统</span>
+          <span class="logo-sub">平台管理端</span>
         </div>
-        <span v-show="!isCollapse" class="logo-text">商城后台管理系统</span>
       </div>
 
       <!-- 导航菜单 -->
@@ -417,10 +441,11 @@ onUnmounted(() => {
         :key="menuKey"
         :default-active="activeMenu"
         :default-openeds="defaultOpeneds"
+        unique-opened
         :collapse="isCollapse"
         router
-        background-color="#001529"
-        text-color="#bfcbd9"
+        background-color="transparent"
+        text-color="#45506b"
         active-text-color="#ffffff"
         class="admin-menu admin-menu-side"
         @select="handleMenuSelect"
@@ -444,23 +469,25 @@ onUnmounted(() => {
       v-model="drawerVisible"
       direction="ltr"
       :with-header="false"
-      :size="220"
+      :size="250"
       class="admin-drawer"
     >
       <div class="drawer-sidebar">
         <div class="logo">
-          <div class="logo-badge">
-            <el-icon><Goods /></el-icon>
+          <div class="logo-badge">商</div>
+          <div class="logo-copy">
+            <span class="logo-text">商城后台管理系统</span>
+            <span class="logo-sub">平台管理端</span>
           </div>
-          <span class="logo-text">优品商城管理系统</span>
         </div>
         <el-menu
           :key="menuKey"
           :default-active="activeMenu"
           :default-openeds="defaultOpeneds"
+          unique-opened
           router
-          background-color="#001529"
-          text-color="#bfcbd9"
+          background-color="transparent"
+          text-color="#45506b"
           active-text-color="#ffffff"
           class="admin-menu admin-menu-side"
           @select="handleMenuSelect"
@@ -478,15 +505,14 @@ onUnmounted(() => {
           <!-- 顶部菜单布局：logo + 横排菜单 -->
           <template v-if="menuLayout === 'top' && !isMobile">
             <div class="top-logo">
-              <div class="logo-badge">
-                <el-icon><Goods /></el-icon>
-              </div>
+              <div class="logo-badge">商</div>
               <span class="logo-text">优品商城</span>
             </div>
             <el-menu
               :key="menuKey"
               :default-active="activeMenu"
               :default-openeds="defaultOpeneds"
+              unique-opened
               mode="horizontal"
               router
               background-color="transparent"
@@ -597,7 +623,7 @@ onUnmounted(() => {
 
           <el-dropdown @command="handleCommand">
             <div class="user-info">
-              <el-avatar :size="32" :src="userInfo.avatar" />
+              <el-avatar :size="38" :src="userInfo.avatar" />
               <span class="user-name">{{ userInfo.name }}</span>
               <el-icon class="arrow-icon"><ArrowDown /></el-icon>
             </div>
@@ -610,11 +636,20 @@ onUnmounted(() => {
         </div>
       </el-header>
 
+      <!-- 标签导航栏：标题复用面包屑那套口径，避免两处对不上。
+           文档页再下钻一级（字段说明 / 系统日志的分组名），否则几个分组会挤成同一个「字段说明」标签 -->
+      <TagsView
+        :current-title="docGroupTitle || currentPageLabel || route.meta?.title || '未命名页面'"
+        @refresh="refreshView"
+      />
+
       <!-- 主内容区 -->
       <el-main class="admin-main">
         <router-view v-slot="{ Component }">
           <transition name="fade-transform" mode="out-in">
-            <component :is="Component" />
+            <!-- key 用 route.path（不含 query）：页面内的详情 / 编辑是同一路由下的一层页面，
+                 靠 ?panel= 切换，query 变化不能重挂载，否则返回列表时筛选和滚动位置全丢 -->
+            <component :is="Component" :key="route.path + '#' + viewKey" />
           </transition>
         </router-view>
       </el-main>
@@ -629,56 +664,70 @@ onUnmounted(() => {
   overflow: hidden;
 }
 
-/* ===== 侧边栏 ===== */
+/* ===== 侧边栏（纯白底，与工作台 UI 一致）===== */
 .admin-aside {
-  background: linear-gradient(180deg, #0f172a 0%, #111827 100%);
+  background: var(--app-aside-bg);
   display: flex;
   flex-direction: column;
   transition: width 0.28s ease;
   overflow: hidden;
-  box-shadow: 8px 0 24px rgba(15, 23, 42, 0.18);
+  border-right: 1px solid var(--app-border);
+  position: relative;
 }
 
 .logo {
-  height: 72px;
+  /* 与顶栏同高（64px）：侧栏纯白后两块底色连成一片，
+     高度不一致会让两条分割线错位，看着像没对齐 */
+  height: 64px;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 11px;
   padding: 0 18px;
-  background: linear-gradient(135deg, rgba(37,99,235,0.22), rgba(15,23,42,0.95));
-  border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+  /* 与顶栏底线同色，两段横线接得上 */
+  border-bottom: 1px solid var(--app-border);
   flex-shrink: 0;
   overflow: hidden;
+  position: relative;
+  z-index: 1;
 }
 
 .logo-badge {
-  width: 36px;
-  height: 36px;
-  border-radius: 12px;
-  background: linear-gradient(135deg, #60a5fa, #2563eb);
+  width: 38px;
+  height: 38px;
+  border-radius: 11px 11px 11px 4px;
+  background: linear-gradient(135deg, #5b95f8, #2563eb);
   color: #fff;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: var(--app-fs-xl);
+  font-size: 18px;
+  font-weight: 600;
   flex-shrink: 0;
-  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.35);
+  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.24);
 }
 
-/* 侧栏 logo 区下沿压一条细高光，跟菜单项的分隔感更清晰 */
-.admin-aside .logo {
-  background:
-    linear-gradient(135deg, rgba(37, 99, 235, 0.26), rgba(15, 23, 42, 0.6)),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent);
-  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+.logo-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .logo-text {
   font-size: var(--app-fs-lg);
   font-weight: 700;
-  color: #fff;
+  color: #1f2634;
   white-space: nowrap;
   letter-spacing: 0.02em;
+  line-height: 1.2;
+}
+
+.logo-sub {
+  font-size: var(--app-fs-xs);
+  color: #8b93a1;
+  white-space: nowrap;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
 }
 
 /* ===== 菜单（两种布局共用）===== */
@@ -687,186 +736,135 @@ onUnmounted(() => {
   border-right: none;
 }
 
-/* 侧边栏菜单（深色底） */
+/* 侧边栏菜单（浅色底） */
 .admin-menu-side {
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 6px 0 10px;
+  padding: 8px 0 10px;
+  position: relative;
+  z-index: 1;
 }
 
-/* 收起时菜单项的 left 负值会溢出，这里给菜单自己兜一层，避免出现横向滚动条 */
+/* 收起时菜单项的外边距会溢出，这里给菜单自己兜一层，避免出现横向滚动条 */
 .admin-menu-side.el-menu--collapse {
-  padding: 6px 0 10px;
+  padding: 8px 0 10px;
+  /* EP 折叠宽度默认 64px，aside 加宽到 72 后要同步，否则右侧留一条缝 */
+  width: 72px;
 }
 
 .admin-menu-side:not(.el-menu--collapse) {
-  width: 220px;
+  width: 250px;
 }
 
-/* 滚动条：细一点、深色系，别用系统默认的灰条 */
+/* 滚动条：细一点，浅灰系 */
 .admin-menu-side::-webkit-scrollbar {
   width: 6px;
 }
 
 .admin-menu-side::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.22);
+  background: rgba(120, 134, 160, 0.24);
   border-radius: 99px;
 }
 
 .admin-menu-side::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.38);
+  background: rgba(120, 134, 160, 0.4);
 }
 
 /* 菜单组之间的呼吸感：第一项上方多留一点 */
 .admin-menu-side :deep(.el-menu-item:first-child) {
-  margin-top: 4px;
+  margin-top: 2px;
 }
 
 /* 菜单项：默认态 */
 .admin-menu-side :deep(.el-menu-item) {
   position: relative;
-  color: #b6c2d4;
-  margin: 4px 10px;
+  color: #4e5969;
+  margin: 3px 10px;
   border-radius: 10px;
-  border: 1px solid transparent;
-  transition: background 0.22s ease, color 0.22s ease, border-color 0.22s ease;
-  height: 46px;
-  line-height: 46px;
+  transition: background 0.2s ease, color 0.2s ease;
+  height: 48px;
+  line-height: 48px;
   font-size: var(--app-fs-base);
-}
-
-/* 左侧指示条：激活时在侧栏最左缘撑开一条 3px 亮线。
-   位置必须是负 left —— 菜单项自己 margin-left 10px，指示条要贴侧栏边缘(x=0)，
-   就得落在菜单项盒子之外 10px 处。恰好等于侧栏左缘，所以不会被裁。
-   ⚠ 这个 -10px 与上面 .el-menu-item 的 margin-left 是绑定的：以后调 margin
-   要同步改这里，否则指示条会溢出、被 .admin-menu-side 的 overflow-x: hidden
-   悄悄裁掉（不报错、不影响其它布局，最难发现）。 */
-.admin-menu-side :deep(.el-menu-item)::before {
-  content: '';
-  position: absolute;
-  left: -10px;
-  top: 50%;
-  width: 3px;
-  height: 0;
-  border-radius: 0 3px 3px 0;
-  background: linear-gradient(180deg, #93c5fd, #3b82f6);
-  transform: translateY(-50%);
-  transition: height 0.24s ease;
 }
 
 .admin-menu-side :deep(.el-menu-item:hover) {
-  background: rgba(148, 163, 184, 0.1) !important;
-  color: #f1f5f9 !important;
-  border-color: rgba(148, 163, 184, 0.14);
+  background: #f4f6fa !important;
+  color: var(--app-text) !important;
 }
 
+/* 一级菜单选中态：按需求「被选中不改变颜色」—— 与默认态完全一致，
+   不换底色、不改字色、不加粗、不加投影。当前所在页面由面包屑表达。
+   注意：这里必须给 hover 单独补一条，否则上面的 is-active 会盖掉 :hover
+   （两者同为 3 个类，is-active 排在后面），选中项悬停时就完全没反馈了。 */
 .admin-menu-side :deep(.el-menu-item.is-active) {
-  background: linear-gradient(
-    135deg,
-    rgba(96, 165, 250, 0.24),
-    rgba(37, 99, 235, 0.16)
-  ) !important;
-  color: #fff !important;
-  border-color: rgba(96, 165, 250, 0.42);
-  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.35);
-  font-weight: 600;
+  background: transparent !important;
+  color: #4e5969 !important;
+  font-weight: 400;
+  box-shadow: none;
 }
 
-.admin-menu-side :deep(.el-menu-item.is-active)::before {
-  height: 24px;
+.admin-menu-side :deep(.el-menu-item.is-active:hover) {
+  background: #f4f6fa !important;
+  color: var(--app-text) !important;
 }
 
-/* 图标：给个柔和底衬，激活时点亮 */
+/* 图标：线性图标，颜色跟随文字 */
 .admin-menu-side :deep(.el-menu-item > .el-icon) {
-  width: 26px;
-  height: 26px;
-  margin-right: 10px;
-  border-radius: 8px;
-  background: rgba(148, 163, 184, 0.1);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: var(--app-fs-lg);
-  transition: background 0.22s ease, color 0.22s ease;
+  width: 19px;
+  margin-right: 12px;
+  font-size: 19px;
+  color: inherit;
+  transition: color 0.2s ease;
 }
 
-.admin-menu-side :deep(.el-menu-item:hover) > .el-icon {
-  background: rgba(148, 163, 184, 0.18);
-}
+/* ===== 子菜单 ===== */
 
-.admin-menu-side :deep(.el-menu-item.is-active) > .el-icon {
-  background: linear-gradient(135deg, #60a5fa, #2563eb);
-  color: #fff;
-}
-
-/* ===== 子菜单（商品管理）===== */
-
-/* 父级标题：平时比子项更亮，展开时高亮 */
+/* 父级标题：与一级菜单项同一套样式 */
 .admin-menu-side :deep(.el-sub-menu__title) {
   position: relative;
-  color: #b6c2d4;
-  margin: 4px 10px;
+  color: #4e5969;
+  margin: 3px 10px;
   border-radius: 10px;
-  border: 1px solid transparent;
-  height: 46px;
-  line-height: 46px;
+  height: 48px;
+  line-height: 48px;
   font-size: var(--app-fs-base);
-  transition: background 0.22s ease, color 0.22s ease, border-color 0.22s ease;
+  transition: background 0.2s ease, color 0.2s ease;
 }
 
 .admin-menu-side :deep(.el-sub-menu__title:hover) {
-  background: rgba(148, 163, 184, 0.1) !important;
-  color: #f1f5f9 !important;
-  border-color: rgba(148, 163, 184, 0.14);
+  background: #f4f6fa !important;
+  color: var(--app-text) !important;
 }
 
+/* 含子项的父级标题（一级菜单）：同样不在选中时变色，
+   层级归属交给子项的高亮去表达。hover 单独补一条，理由同上。 */
 .admin-menu-side :deep(.el-sub-menu.is-active > .el-sub-menu__title) {
-  color: #fff;
-  background: rgba(96, 165, 250, 0.14) !important;
-  border-color: rgba(96, 165, 250, 0.24);
+  color: #4e5969;
+  background: transparent !important;
+  font-weight: 400;
+}
+
+.admin-menu-side :deep(.el-sub-menu.is-active > .el-sub-menu__title:hover) {
+  background: #f4f6fa !important;
+  color: var(--app-text) !important;
 }
 
 .admin-menu-side :deep(.el-sub-menu__title > .el-icon:first-child) {
-  width: 26px;
-  height: 26px;
-  margin-right: 10px;
-  border-radius: 8px;
-  background: rgba(148, 163, 184, 0.1);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: var(--app-fs-lg);
-  transition: background 0.22s ease, color 0.22s ease;
-}
-
-.admin-menu-side :deep(.el-sub-menu.is-active > .el-sub-menu__title) > .el-icon:first-child {
-  background: linear-gradient(135deg, #60a5fa, #2563eb);
-  color: #fff;
+  width: 19px;
+  margin-right: 12px;
+  font-size: 19px;
+  color: inherit;
 }
 
 /* 展开箭头往右靠 */
 .admin-menu-side :deep(.el-sub-menu__title > .el-sub-menu__icon-arrow) {
-  right: 14px;
-  opacity: 0.6;
+  right: 16px;
+  opacity: 0.5;
 }
 
-/* 子菜单容器：加一条竖向引导线，做出树状层次 */
+/* 子菜单容器 */
 .admin-menu-side :deep(.el-sub-menu .el-menu) {
   background: transparent;
-}
-
-.admin-menu-side :deep(.el-sub-menu .el-menu)::before {
-  content: '';
-  position: absolute;
-  left: 27px;
-  top: 2px;
-  bottom: 6px;
-  width: 1px;
-  background: linear-gradient(
-    180deg,
-    rgba(96, 165, 250, 0.35),
-    rgba(148, 163, 184, 0.12)
-  );
 }
 
 /* 子项：缩进、字号略小、高度略矮 */
@@ -874,22 +872,22 @@ onUnmounted(() => {
   height: 40px;
   line-height: 40px;
   margin: 2px 10px;
-  padding-left: 46px !important;
+  padding-left: 48px !important;
   min-width: 0;
+  border-radius: 8px;
   font-size: var(--app-fs-sm);
-  color: #9aa8bd;
+  color: var(--app-text-muted);
 }
 
 .admin-menu-side :deep(.el-sub-menu .el-menu-item:hover) {
-  color: #fff !important;
+  color: var(--app-text) !important;
 }
 
+/* 子项选中：淡蓝底 + 主色字（一级菜单不变色，靠这里表达当前层级） */
 .admin-menu-side :deep(.el-sub-menu .el-menu-item.is-active) {
-  background: linear-gradient(
-    135deg,
-    rgba(96, 165, 250, 0.22),
-    rgba(37, 99, 235, 0.14)
-  ) !important;
+  background: var(--app-primary-soft) !important;
+  color: var(--app-primary) !important;
+  font-weight: 500;
   box-shadow: none;
 }
 
@@ -897,37 +895,37 @@ onUnmounted(() => {
 .admin-menu-side :deep(.el-sub-menu .el-menu-item)::after {
   content: '';
   position: absolute;
-  left: 24px;
+  left: 25px;
   top: 50%;
-  width: 6px;
-  height: 6px;
-  margin-top: -3px;
+  width: 5px;
+  height: 5px;
+  margin-top: -2.5px;
   border-radius: 50%;
-  background: rgba(148, 163, 184, 0.36);
-  transition: background 0.22s ease, box-shadow 0.22s ease;
+  background: #c3c8d2;
+  transition: background 0.2s ease, box-shadow 0.2s ease;
 }
 
 .admin-menu-side :deep(.el-sub-menu .el-menu-item:hover)::after {
-  background: rgba(148, 163, 184, 0.7);
+  background: #9aa8c0;
 }
 
 .admin-menu-side :deep(.el-sub-menu .el-menu-item.is-active)::after {
-  background: #60a5fa;
-  box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.2);
+  background: var(--app-primary);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
 
 /* ===== 三级菜单（系统文档 → 字段说明 → 各内容分组）=====
    层级靠「缩进 + 字号 + 颜色深浅」表达，不靠加粗。
-   一级项 46px / 二级项 40px / 三级项 34px，缩进依次 0 / 46 / 64px。 */
+   一级项 40px / 二级项 34px / 三级项 30px，缩进依次 0 / 38 / 54px。 */
 
 /* 二级分组标题（字段说明 / 系统日志）：不跳转、只负责展开，当小标题处理 */
 .admin-menu-side :deep(.el-sub-menu.menu-lv-2 > .el-sub-menu__title) {
   height: 38px;
   line-height: 38px;
   margin: 2px 10px;
-  padding-left: 46px !important;
+  padding-left: 48px !important;
   font-size: var(--app-fs-sm);
-  color: #aab6c8;
+  color: var(--app-text-muted);
 }
 
 /* 三级项：再往里缩一档，字号压到最小档 */
@@ -936,33 +934,27 @@ onUnmounted(() => {
   line-height: 34px;
   padding-left: 64px !important;
   font-size: var(--app-fs-xs);
-  color: #8b98ac;
+  color: var(--app-text-muted);
 }
 
-/* 圆点跟着右移，别压在二级的竖线上（二级圆点在 left: 24px） */
+/* 圆点跟着右移，别和二级的圆点重叠（二级圆点在 left: 20px） */
 .admin-menu-side :deep(.menu-lv-3.el-menu-item)::after {
-  left: 42px;
+  left: 46px;
   width: 5px;
   height: 5px;
   margin-top: -2.5px;
 }
 
-/* 三级容器不再画第二根竖线 —— 二级那根已经够表达层次了 */
-.admin-menu-side :deep(.el-sub-menu.menu-lv-2 > .el-menu)::before {
-  display: none;
-}
-
-
 /* 折叠态：只留图标，居中且去掉多余留白。
    ⚠ EP 折叠时会给菜单项内部再包一层 .el-menu-tooltip__trigger（用于悬停提示），
    那一层自带 padding: 0 var(--el-menu-base-level-padding)（=20px）且 display:inline-flex，
    所以「只清 .el-menu-item 的 padding」是不够的 —— 图标仍会偏右 7px。
-   两层都要清，图标盒也要交回默认 1em（原来给的是 26px 定宽）。 */
+   两层都要清，图标盒也要交回默认 1em。 */
 .admin-menu-side.el-menu--collapse :deep(.el-menu-item),
 .admin-menu-side.el-menu--collapse :deep(.el-sub-menu__title),
 .admin-menu-side.el-menu--collapse :deep(.el-menu-item .el-menu-tooltip__trigger),
 .admin-menu-side.el-menu--collapse :deep(.el-sub-menu__title .el-menu-tooltip__trigger) {
-  margin: 4px 6px;
+  margin: 4px 8px;
   padding: 0 !important;
   justify-content: center;
 }
@@ -975,12 +967,11 @@ onUnmounted(() => {
 .admin-menu-side.el-menu--collapse :deep(.el-menu-item > .el-icon),
 .admin-menu-side.el-menu--collapse :deep(.el-sub-menu__title > .el-icon:first-child) {
   margin-right: 0;
-  width: 26px;
-  height: 26px;
+  width: 19px;
+  font-size: 19px;
 }
 
-/* 折叠态下指示条与圆点都不需要（图标本身就居中，再加个条会歪）*/
-.admin-menu-side.el-menu--collapse :deep(.el-menu-item)::before,
+/* 折叠态下圆点不需要（图标本身就居中，再加个点会歪）*/
 .admin-menu-side.el-menu--collapse :deep(.el-menu-item)::after,
 .admin-menu-side.el-menu--collapse :deep(.el-sub-menu .el-menu)::before {
   display: none;
@@ -989,59 +980,78 @@ onUnmounted(() => {
 /* 顶部横排菜单 */
 .admin-menu-top {
   min-width: 0;
-  height: 48px;
+  height: 64px;
   border-bottom: none;
-  --el-menu-horizontal-height: 48px;
+  /* el-menu 水平模式默认让 item 顶对齐，这里显式居中，
+     否则 42px 的菜单项会贴在 64px 高的顶栏上沿 */
+  display: flex;
+  align-items: center;
+  --el-menu-horizontal-height: 64px;
   --el-menu-hover-bg-color: transparent;
 }
 
 .admin-menu-top :deep(.el-menu-item) {
-  height: 40px;
-  line-height: 40px;
+  height: 42px;
+  line-height: 42px;
   margin: 0 4px;
   padding: 0 14px;
-  border-radius: 10px;
+  border-radius: 9px;
   border-bottom: none !important;
-  color: #4b5563;
+  color: var(--app-text-regular);
+  font-size: var(--app-fs-base);
   font-weight: 500;
-  transition: all 0.22s ease;
+  transition: background 0.2s ease, color 0.2s ease;
 }
 
 .admin-menu-top :deep(.el-menu-item > .el-icon) {
-  margin-right: 6px;
+  margin-right: 8px;
+  font-size: 18px;
 }
 
 .admin-menu-top :deep(.el-menu-item:hover) {
-  background: var(--app-primary-soft) !important;
-  color: var(--app-primary) !important;
+  background: #f4f6fa !important;
+  color: var(--app-text) !important;
 }
 
+/* 顶部布局的一级菜单同样不变色，保持两套布局手感一致 */
 .admin-menu-top :deep(.el-menu-item.is-active) {
-  background: linear-gradient(135deg, #60a5fa, #2563eb) !important;
-  color: #fff !important;
-  box-shadow: 0 8px 18px rgba(37, 99, 235, 0.24);
+  background: transparent !important;
+  color: var(--app-text-regular) !important;
+  box-shadow: none;
+}
+
+.admin-menu-top :deep(.el-menu-item.is-active:hover) {
+  background: #f4f6fa !important;
+  color: var(--app-text) !important;
 }
 
 /* ===== 底部折叠按钮 ===== */
 .collapse-btn {
-  height: 48px;
+  height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  color: #9aa8bd;
+  color: var(--app-text-muted);
   cursor: pointer;
-  border-top: 1px solid rgba(148, 163, 184, 0.14);
   margin: 8px 10px 12px;
   border-radius: 10px;
-  background: rgba(148, 163, 184, 0.06);
-  transition: background 0.2s, color 0.2s;
+  border: 1px solid transparent;
+  background: transparent;
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
   flex-shrink: 0;
+  position: relative;
+  z-index: 1;
 }
 
 .collapse-btn:hover {
-  background: rgba(96, 165, 250, 0.16);
-  color: #fff;
+  background: #f4f6fa;
+  border-color: var(--app-border);
+  color: var(--app-text);
+}
+
+.collapse-btn .el-icon {
+  font-size: 18px;
 }
 
 .collapse-text {
@@ -1054,12 +1064,12 @@ onUnmounted(() => {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background-color: #001529;
+  background-color: var(--app-aside-bg);
 }
 
 :deep(.admin-drawer .el-drawer__body) {
   padding: 0;
-  background-color: #001529;
+  background-color: var(--app-aside-bg);
 }
 
 /* ===== 右侧容器 ===== */
@@ -1070,33 +1080,45 @@ onUnmounted(() => {
 
 /* ===== 顶部导航栏 ===== */
 .admin-header {
-  height: 72px;
-  background: rgba(255, 255, 255, 0.8);
-  backdrop-filter: blur(10px);
-  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.05);
-  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  height: 64px;
+  background: #fff;
+  border-bottom: 1px solid var(--app-border);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 24px;
+  padding: 0 20px;
   z-index: 10;
 }
 
 .header-left {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
   flex: 1;
   min-width: 0;
 }
 
-/* 面包屑默认会被挤着换行 —— 用户管理页拆成三个二级列表后是三级
-   （首页 / 用户管理 / 普通用户），窄屏下「普通用户」会被拆成竖排。
-   这里统一不换行、溢出裁掉，窄屏再降级成「只留当前页」（见文件末尾的媒体查询） */
+/* 面包屑：弱化灰字，当前页加深 */
 .header-left :deep(.el-breadcrumb) {
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
+  font-size: var(--app-fs-base);
+}
+
+.header-left :deep(.el-breadcrumb__inner) {
+  color: var(--app-text-muted);
+  font-weight: 400;
+}
+
+.header-left :deep(.el-breadcrumb__item:last-child .el-breadcrumb__inner) {
+  color: var(--app-text);
+  font-weight: 500;
+}
+
+.header-left :deep(.el-breadcrumb__separator) {
+  color: #c9cdd4;
+  margin: 0 6px;
 }
 
 .header-left :deep(.el-breadcrumb__item) {
@@ -1107,15 +1129,16 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   cursor: pointer;
-  padding: 6px;
-  border-radius: 6px;
-  color: #5a5e66;
-  transition: all 0.2s;
+  padding: 7px;
+  border-radius: 8px;
+  font-size: 18px;
+  color: var(--app-text-regular);
+  transition: background 0.2s, color 0.2s;
 }
 
 .collapse-trigger:hover {
-  background: #f0f2f5;
-  color: #409eff;
+  background: #f4f6fa;
+  color: var(--app-text);
 }
 
 .header-right {
@@ -1134,9 +1157,10 @@ onUnmounted(() => {
 }
 
 .top-logo .logo-badge {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  font-size: 16px;
 }
 
 .top-logo .logo-text {
@@ -1150,9 +1174,10 @@ onUnmounted(() => {
   justify-content: center;
   width: 36px;
   height: 36px;
-  margin-right: 12px;
-  border-radius: 12px;
-  color: #5a5e66;
+  margin-right: 10px;
+  border-radius: 9px;
+  font-size: 18px;
+  color: var(--app-text-regular);
   cursor: pointer;
   transition: background 0.2s ease, color 0.2s ease, transform 0.18s ease;
 }
@@ -1163,8 +1188,8 @@ onUnmounted(() => {
 }
 
 .setting-trigger:hover {
-  background: var(--app-primary-soft);
-  color: var(--app-primary);
+  background: #f4f6fa;
+  color: var(--app-text);
 }
 
 .setting-trigger:hover .el-icon {
@@ -1178,35 +1203,38 @@ onUnmounted(() => {
 .user-info {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   cursor: pointer;
-  padding: 8px 12px;
-  border-radius: 12px;
-  transition: background 0.2s, box-shadow 0.2s;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  padding: 4px 10px 4px 4px;
+  border-radius: 999px;
+  transition: background 0.2s;
+  background: transparent;
+  border: 1px solid transparent;
 }
 
 .user-info:hover {
-  background: #eef5ff;
-  box-shadow: 0 8px 18px rgba(37, 99, 235, 0.08);
+  background: #f4f6fa;
 }
 
 .user-name {
   font-size: var(--app-fs-base);
-  color: #1f2937;
-  font-weight: 600;
+  color: var(--app-text);
+  font-weight: 500;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .arrow-icon {
-  color: #909399;
-  font-size: var(--app-fs-xs);
+  color: var(--app-text-muted);
+  font-size: var(--app-fs-sm);
 }
 
 /* ===== 主内容区 ===== */
 .admin-main {
-  background: linear-gradient(180deg, #f8fafc 0%, #eef4ff 100%);
-  padding: 20px;
+  background: var(--app-bg);
+  padding: 18px 20px 24px;
   overflow-y: auto;
 }
 

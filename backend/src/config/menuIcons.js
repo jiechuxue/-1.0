@@ -8,6 +8,7 @@ import {
   Notebook,
   ChatDotRound,
   Ticket,
+  Operation,
   Menu as MenuIcon
 } from '@element-plus/icons-vue'
 
@@ -27,6 +28,7 @@ export const menuIcons = {
     { value: 'setting', name: '设置' },
     { value: 'chat', name: '聊天' },
     { value: 'ticket', name: '优惠券' },
+    { value: 'operation', name: '运营' },
     { value: 'notebook', name: '文档' },
     { value: 'menu', name: '菜单' }
   ],
@@ -39,6 +41,7 @@ export const menuIcons = {
     setting: Setting,
     chat: ChatDotRound,
     ticket: Ticket,
+    operation: Operation,
     notebook: Notebook,
     menu: MenuIcon
   }

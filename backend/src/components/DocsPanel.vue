@@ -25,6 +25,11 @@ import {
 } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getLogNotes, createLogNote, deleteLogNote } from '@/api/logNote'
+import SubPage from '@/components/SubPage.vue'
+import { useSubPage } from '@/composables/useSubPage'
+
+// 添加说明走整页（?panel=addNote&id=<分组key>），与全站「弹窗改页面」一致
+const { panel, panelId, openPanel, closePanel } = useSubPage()
 
 const props = defineProps({
   /** 分组内容源（结构见 config/fieldDocs.js、config/logDocs.js） */
@@ -157,7 +162,11 @@ async function loadCustomRows() {
   }
 }
 
-onMounted(loadCustomRows)
+onMounted(async () => {
+  await loadCustomRows()
+  // 刷页复原「添加说明」整页（restoreAddPanel 定义在下方，函数声明提升可直接调用）
+  await restoreAddPanel()
+})
 
 // 把接口来的条目并到对应分组（放在预置内容后面）
 const mergedGroups = computed(() =>
@@ -197,11 +206,15 @@ const removeRow = async (group, row) => {
   }
 }
 
-// ===== 新增说明弹窗 =====
-const addDialogVisible = ref(false)
+// ===== 新增说明（整页） =====
 const addForm = ref({ name: '', desc: '' })
 const addTargetKey = ref('')
 const addFormRef = ref(null)
+
+// 整页标题用：当前要往哪一组里加
+const addTargetGroup = computed(
+  () => mergedGroups.value.find((g) => g.key === addTargetKey.value) || null
+)
 
 const addRules = {
   name: [
@@ -211,10 +224,25 @@ const addRules = {
   desc: [{ required: true, message: '请填写说明内容', trigger: 'blur' }]
 }
 
-const openAddDialog = (group) => {
+const openAddDialog = async (group) => {
   addTargetKey.value = group.key
   addForm.value = { name: '', desc: '' }
-  addDialogVisible.value = true
+  await openPanel('addNote', { id: group.key })
+  addFormRef.value?.clearValidate()
+}
+
+// 刷页 / 从外部链接进来时把整页复原（分组来自静态配置，只要把 key 放回去即可）
+const restoreAddPanel = async () => {
+  if (panel.value !== 'addNote') return
+  const key = panelId.value
+  // 分组不存在、或这组本来就不支持新增（字段说明页），直接退回列表，别留个点不动的表单
+  const target = props.groups.find((g) => g.key === key)
+  if (!target || !canAdd(target)) {
+    await closePanel()
+    return
+  }
+  addTargetKey.value = key
+  addForm.value = { name: '', desc: '' }
 }
 
 const confirmAdd = async () => {
@@ -242,10 +270,10 @@ const confirmAdd = async () => {
       custom: true
     }
     customRows.value = { ...customRows.value, [key]: [...(customRows.value[key] || []), row] }
-    addDialogVisible.value = false
+    await closePanel()
     ElMessage.success('已添加')
   } catch {
-    // 请求拦截器负责提示失败原因；弹窗保持打开，用户不用重填
+    // 请求拦截器负责提示失败原因；页面保持打开，用户不用重填
   } finally {
     noteSubmitting.value = false
   }
@@ -407,8 +435,8 @@ const renderRule = (text) =>
 
 <template>
   <div class="docs-panel-wrap">
-    <!-- 顶部：搜索 + 统计 -->
-    <div class="search-bar">
+    <!-- 顶部：搜索 + 统计（整页打开时整体隐藏，搜索词保留） -->
+    <div v-show="!panel" class="search-bar">
       <el-form :inline="true" class="search-form">
         <el-form-item label="内容搜索">
           <el-input
@@ -431,7 +459,7 @@ const renderRule = (text) =>
     </div>
 
     <!-- 内容区：分组导航在侧边栏（系统文档 → 字段说明 / 系统日志 → 各分组） -->
-    <div class="docs-panel">
+    <div v-show="!panel" class="docs-panel">
       <section class="docs-content">
         <el-empty
           v-if="keyword.trim() && !visibleGroups.length"
@@ -636,18 +664,23 @@ const renderRule = (text) =>
       </section>
     </div>
 
-    <!-- 新增说明弹窗 -->
-    <el-dialog
-      v-model="addDialogVisible"
+    <!-- 添加说明（整页） -->
+    <SubPage
+      v-if="panel === 'addNote'"
       title="添加日志说明"
-      width="520px"
-      class="add-note-dialog"
+      :subtitle="
+        addTargetGroup
+          ? `新增的说明会挂在「${addTargetGroup.title}」分组下，所有管理员都能看到`
+          : '新增的说明会保存到服务端数据库，所有管理员都能看到'
+      "
+      @back="closePanel"
     >
       <el-form
         ref="addFormRef"
         :model="addForm"
         :rules="addRules"
         label-width="72px"
+        class="add-note-form"
         @submit.prevent
       >
         <el-form-item label="标题" prop="name">
@@ -663,7 +696,7 @@ const renderRule = (text) =>
           <el-input
             v-model="addForm.desc"
             type="textarea"
-            :rows="4"
+            :rows="6"
             placeholder="写清楚这条说明的内容；用 ** 包住可加粗，用反引号包住会显示为代码"
           />
         </el-form-item>
@@ -673,10 +706,10 @@ const renderRule = (text) =>
         </p>
       </el-form>
       <template #footer>
-        <el-button @click="addDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="confirmAdd">添加</el-button>
+        <el-button @click="closePanel">取消</el-button>
+        <el-button type="primary" :loading="noteSubmitting" @click="confirmAdd">添加</el-button>
       </template>
-    </el-dialog>
+    </SubPage>
   </div>
 </template>
 
@@ -953,6 +986,11 @@ const renderRule = (text) =>
 .row-del:hover {
   border-color: #f56c6c;
   background: #ffecec;
+}
+
+/* 整页表单：宽屏下别让输入框拉满整行 */
+.add-note-form {
+  max-width: 720px;
 }
 
 .add-note-tip {

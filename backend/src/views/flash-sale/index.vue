@@ -35,6 +35,11 @@ import {
 import { getHomeSettings, updateHomeSettings } from '@/api/homeSettings'
 import { getProductList } from '@/api/product'
 import { resolveImage } from '@/utils/image'
+import SubPage from '@/components/SubPage.vue'
+import { useSubPage } from '@/composables/useSubPage'
+
+// 场次编辑 / 选品是同一路由下的一层页面（?panel=session|picker），不再是弹窗
+const { panel, panelId, openPanel, switchPanel, closePanel } = useSubPage()
 
 /* ============================================================
  * 常量
@@ -67,8 +72,7 @@ const sale = reactive({
 // 保存快照：用来算「有没有未保存的改动」
 const snapshot = ref('')
 
-/* ---------- 场次弹窗 ---------- */
-const dialogVisible = ref(false)
+/* ---------- 场次编辑页 ---------- */
 // -1 = 新增；>=0 = 编辑第几条
 const editingIndex = ref(-1)
 const form = reactive({ startTime: '10:00', endTime: '12:00', productIds: [] })
@@ -98,6 +102,15 @@ const stateOf = (session) => {
   if (nowMinutes.value >= start && nowMinutes.value < end) return 'live'
   if (nowMinutes.value >= end) return 'done'
   return 'soon'
+}
+
+// 表格行状态：与时间轴同一套配色，进行中的场次整行标红
+const sessionRowClass = ({ row }) => `row-${stateOf(row)}`
+const stateTagType = (session) => {
+  const state = stateOf(session)
+  if (state === 'live') return 'danger'
+  if (state === 'soon') return 'warning'
+  return 'info'
 }
 
 const liveCount = computed(() => sale.sessions.filter((s) => stateOf(s) === 'live').length)
@@ -231,9 +244,8 @@ const loadProducts = async () => {
   }
 }
 
-/* ---------- 独立商品选择弹窗 ---------- */
+/* ---------- 独立商品选择页 ---------- */
 // 只选在售商品；keyword 走服务端模糊搜索，超过一页时手动「加载更多」翻页
-const pickerVisible = ref(false)
 const pickKeyword = ref('')
 const pickList = ref([])
 const pickLoading = ref(false)
@@ -250,7 +262,8 @@ const openPicker = () => {
   pickSelected.value = new Set(form.productIds.map(Number))
   pickPage.value = 1
   loadPickProducts(true)
-  pickerVisible.value = true
+  // 选品页从场次页进来，返回键也回场次页
+  switchPanel('picker', editingIndex.value >= 0 ? { id: editingIndex.value } : {})
 }
 
 const loadPickProducts = async (reset = false) => {
@@ -298,7 +311,7 @@ const togglePick = (id, checked) => {
 
 const confirmPicker = () => {
   form.productIds = [...pickSelected.value].map(Number)
-  pickerVisible.value = false
+  switchPanel('session', editingIndex.value >= 0 ? { id: editingIndex.value } : {})
 }
 
 const removeSelectedProduct = (id) => {
@@ -400,19 +413,24 @@ const openCreate = (preset) => {
     ? [preset.startTime, preset.endTime]
     : nextRange(lastEndMinute())
   Object.assign(form, { startTime: start, endTime: end, productIds: [] })
-  dialogVisible.value = true
+  openPanel('session')
 }
 
-const openEdit = (index) => {
+const fillSession = (index) => {
   const target = sale.sessions[index]
-  if (!target) return
+  if (!target) return false
   editingIndex.value = index
   Object.assign(form, {
     startTime: target.startTime,
     endTime: target.endTime,
     productIds: [...target.productIds]
   })
-  dialogVisible.value = true
+  return true
+}
+
+const openEdit = (index) => {
+  if (!fillSession(index)) return
+  openPanel('session', { id: index })
 }
 
 /** 复制场次：商品照搬，时段顺延；等于「同一批货再开一场」 */
@@ -426,7 +444,7 @@ const copySession = (index) => {
     endTime: end,
     productIds: [...source.productIds]
   })
-  dialogVisible.value = true
+  openPanel('session')
   ElMessage.info('已复制该场商品，确认时段后点「添加」')
 }
 
@@ -495,16 +513,32 @@ const submitSession = () => {
   }
   // 列表始终按时段先后展示，配完就能看出当天排期
   sale.sessions.sort((a, b) => toMinutes(a.startTime) - toMinutes(b.startTime))
-  dialogVisible.value = false
+  closePanel()
   ElMessage.success(isEdit ? '场次已更新，记得保存并同步' : '场次已添加，记得保存并同步')
 }
 
 /* ============================================================
  * 生命周期
  * ============================================================ */
-onMounted(() => {
-  load()
+// 直接刷新 / 外部链接进来时按 URL 复原场次页；选品页依赖内存里的勾选态，退回场次页
+const restorePanel = async () => {
+  if (panel.value === 'picker') {
+    const idx = Number(panelId.value)
+    await switchPanel('session', panelId.value === '' ? {} : { id: idx })
+    return
+  }
+  if (panel.value !== 'session') return
+  if (panelId.value !== '' && fillSession(Number(panelId.value))) return
+  // 新建场次：给一组默认时段，和点「添加场次」一致
+  editingIndex.value = -1
+  const [start, end] = nextRange(lastEndMinute())
+  Object.assign(form, { startTime: start, endTime: end, productIds: [] })
+}
+
+onMounted(async () => {
+  await load()
   loadProducts()
+  restorePanel()
   window.addEventListener('beforeunload', handleBeforeUnload)
   tickTimer = setInterval(() => {
     now.value = new Date()
@@ -518,7 +552,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="fs-page" v-loading="loading">
+  <div class="fs-page">
+    <!-- 列表视图：打开场次 / 选品子页面时整体隐藏（不销毁，未保存的场次改动都还在） -->
+    <div v-show="!panel" v-loading="loading" class="fs-list">
     <!-- ===== 页头 ===== -->
     <section class="fs-hero">
       <div class="hero-left">
@@ -632,47 +668,66 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <ul v-else class="session-list">
-        <li
-          v-for="(session, index) in sale.sessions"
-          :key="`session-${index}-${session.startTime}`"
-          class="session-row"
-          :class="[`is-${stateOf(session)}`]"
-        >
-          <div class="row-time">
-            <span class="row-index">第 {{ index + 1 }} 场</span>
+      <el-table
+        v-else
+        :data="sale.sessions"
+        class="session-table"
+        size="small"
+        border
+        stripe
+        :row-class-name="sessionRowClass"
+      >
+        <el-table-column label="场次" width="90" align="center">
+          <template #default="{ $index }">
+            <span class="row-index">第 {{ $index + 1 }} 场</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="时段" min-width="150">
+          <template #default="{ row }">
             <span class="row-range">
-              {{ session.startTime }}<i class="range-dash">–</i>{{ session.endTime }}
+              {{ row.startTime }}<i class="range-dash">–</i>{{ row.endTime }}
             </span>
-            <span class="row-status">{{ STATE_LABEL[stateOf(session)] }}</span>
-          </div>
-
-          <div class="row-goods">
-            <template v-if="session.productIds.length">
-              <div
-                v-for="id in shownGoods(session).ids"
-                :key="`${index}-${id}`"
-                class="thumb"
-                :title="productLabel(id)"
-              >
-                <img v-if="productImage(id)" :src="productImage(id)" :alt="productLabel(id)" />
-                <span v-else class="thumb-fallback">{{ productLabel(id).slice(0, 1) }}</span>
-              </div>
-              <span v-if="shownGoods(session).rest" class="thumb-more">
-                +{{ shownGoods(session).rest }}
-              </span>
-              <span class="goods-count">共 {{ session.productIds.length }} 件</span>
-            </template>
-            <span v-else class="goods-empty">未选商品（该场不会展示）</span>
-          </div>
-
-          <div class="row-ops">
-            <el-button link type="primary" :icon="Edit" @click="openEdit(index)">编辑</el-button>
-            <el-button link :icon="CopyDocument" @click="copySession(index)">复制</el-button>
-            <el-button link type="danger" :icon="Delete" @click="removeSession(index)">删除</el-button>
-          </div>
-        </li>
-      </ul>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="100">
+          <template #default="{ row }">
+            <el-tag :type="stateTagType(row)" size="small" effect="light">
+              {{ STATE_LABEL[stateOf(row)] }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="商品" min-width="300">
+          <template #default="{ row, $index }">
+            <div class="row-goods">
+              <template v-if="row.productIds.length">
+                <div
+                  v-for="id in shownGoods(row).ids"
+                  :key="`${$index}-${id}`"
+                  class="thumb"
+                  :title="productLabel(id)"
+                >
+                  <img v-if="productImage(id)" :src="productImage(id)" :alt="productLabel(id)" />
+                  <span v-else class="thumb-fallback">{{ productLabel(id).slice(0, 1) }}</span>
+                </div>
+                <span v-if="shownGoods(row).rest" class="thumb-more">
+                  +{{ shownGoods(row).rest }}
+                </span>
+                <span class="goods-count">共 {{ row.productIds.length }} 件</span>
+              </template>
+              <span v-else class="goods-empty">未选商品（该场不会展示）</span>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="210" align="right" fixed="right">
+          <template #default="{ $index }">
+            <div class="ops-actions">
+              <el-button link type="primary" :icon="Edit" @click="openEdit($index)">编辑</el-button>
+              <el-button link :icon="CopyDocument" @click="copySession($index)">复制</el-button>
+              <el-button link type="danger" :icon="Delete" @click="removeSession($index)">删除</el-button>
+            </div>
+          </template>
+        </el-table-column>
+      </el-table>
 
       <footer class="card-foot">
         <span class="foot-text">
@@ -682,13 +737,14 @@ onBeforeUnmount(() => {
       </footer>
     </section>
 
-    <!-- ===== 场次编辑弹窗 ===== -->
-    <el-dialog
-      v-model="dialogVisible"
+    </div>
+
+    <!-- ===== 场次编辑（整页） ===== -->
+    <SubPage
+      v-if="panel === 'session'"
       :title="editingIndex >= 0 ? '编辑场次' : '添加场次'"
-      width="min(620px, 94vw)"
-      append-to-body
-      class="session-dialog"
+      :subtitle="`${form.startTime} - ${form.endTime} · 已选 ${form.productIds.length} 件商品`"
+      @back="closePanel"
     >
       <div class="dialog-presets">
         <span class="presets-label">常用时段</span>
@@ -756,20 +812,19 @@ onBeforeUnmount(() => {
       </el-form>
 
       <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button @click="closePanel">取消</el-button>
         <el-button type="primary" :disabled="Boolean(formConflict)" @click="submitSession">
           {{ editingIndex >= 0 ? '保存场次' : '添加' }}
         </el-button>
       </template>
-    </el-dialog>
+    </SubPage>
 
-    <!-- ===== 商品选择弹窗：搜索 + 卡片多选 ===== -->
-    <el-dialog
-      v-model="pickerVisible"
+    <!-- ===== 选择秒杀商品（整页）：搜索 + 卡片多选 ===== -->
+    <SubPage
+      v-if="panel === 'picker'"
       title="选择秒杀商品"
-      width="min(740px, 94vw)"
-      append-to-body
-      class="product-picker-dialog"
+      :subtitle="`已选 ${pickSelected.size} 件 · 在售商品共 ${pickTotal} 件`"
+      @back="switchPanel('session', editingIndex >= 0 ? { id: editingIndex } : {})"
     >
       <div class="picker-search">
         <el-input
@@ -783,44 +838,65 @@ onBeforeUnmount(() => {
         <span class="picker-count">共 {{ pickTotal }} 件在售商品</span>
       </div>
 
-      <div class="picker-list" v-loading="pickLoading">
-        <label
-          v-for="p in pickList"
-          :key="`pick-${p.id}`"
-          class="picker-item"
-          :class="{ 'is-checked': isPickChecked(p.id) }"
-        >
-          <el-checkbox
-            class="picker-check"
-            :model-value="isPickChecked(p.id)"
-            @change="(v) => togglePick(p.id, v)"
-          />
-          <img
-            v-if="p.image"
-            class="picker-img"
-            :src="resolveImage(p.image)"
-            :alt="p.name"
-          />
-          <span v-else class="picker-img is-empty">{{ String(p.name || '?').slice(0, 1) }}</span>
-          <div class="picker-info">
-            <div class="picker-name">{{ p.name }}</div>
-            <div class="picker-meta">
-              ¥{{ Number(p.price || 0).toFixed(2) }}
-              <i class="dot">·</i>库存 {{ p.stock ?? '--' }}
+      <el-table
+        v-loading="pickLoading"
+        :data="pickList"
+        class="picker-table"
+        height="calc(100vh - 380px)"
+        size="small"
+        border
+        stripe
+        @row-click="(row) => togglePick(row.id, !isPickChecked(row.id))"
+      >
+        <el-table-column width="48" align="center">
+          <template #default="{ row }">
+            <div @click.stop>
+              <el-checkbox
+                :model-value="isPickChecked(row.id)"
+                @change="(v) => togglePick(row.id, v)"
+              />
             </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="商品" min-width="260">
+          <template #default="{ row }">
+            <div class="product-cell">
+              <img
+                v-if="row.image"
+                class="picker-img"
+                :src="resolveImage(row.image)"
+                :alt="row.name"
+              />
+              <span v-else class="picker-img is-empty">{{ String(row.name || '?').slice(0, 1) }}</span>
+              <span class="product-name">{{ row.name }}</span>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="价格" width="110">
+          <template #default="{ row }">¥{{ Number(row.price || 0).toFixed(2) }}</template>
+        </el-table-column>
+        <el-table-column label="库存" width="100">
+          <template #default="{ row }">{{ row.stock ?? '--' }}</template>
+        </el-table-column>
+        <el-table-column label="状态" width="90" align="center">
+          <template #default="{ row }">
+            <el-tag v-if="isPickChecked(row.id)" type="warning" size="small" effect="light">已选</el-tag>
+            <span v-else class="picker-unselected">未选</span>
+          </template>
+        </el-table-column>
+        <template #empty>
+          <div class="picker-empty">
+            <el-icon :size="22"><Search /></el-icon>
+            <span>{{ pickKeyword.trim() ? '没有匹配该关键词的在售商品' : '暂无在售商品' }}</span>
           </div>
-          <span v-if="isPickChecked(p.id)" class="picker-added">已选</span>
-        </label>
-
-        <div v-if="!pickList.length && !pickLoading" class="picker-empty">
-          <el-icon :size="22"><Search /></el-icon>
-          <span>{{ pickKeyword.trim() ? '没有匹配该关键词的在售商品' : '暂无在售商品' }}</span>
-        </div>
-      </div>
+        </template>
+      </el-table>
 
       <template #footer>
         <span class="picker-picked">已选 {{ pickSelected.size }} 件</span>
-        <el-button @click="pickerVisible = false">取消</el-button>
+        <el-button @click="switchPanel('session', editingIndex >= 0 ? { id: editingIndex } : {})">
+          取消
+        </el-button>
         <el-button
           :loading="pickLoading"
           :disabled="!pickHasMore"
@@ -832,7 +908,7 @@ onBeforeUnmount(() => {
           确定添加（{{ pickSelected.size }} 件）
         </el-button>
       </template>
-    </el-dialog>
+    </SubPage>
   </div>
 </template>
 
@@ -842,6 +918,14 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 16px;
   color: #1f2937;
+}
+
+/* 列表视图（原页面内容）：子页面打开时整体 v-show 隐藏，内部仍是原来的纵向节奏 */
+.fs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
 }
 
 /* ===== 页头 ===== */
@@ -1103,45 +1187,32 @@ onBeforeUnmount(() => {
   font-variant-numeric: tabular-nums;
 }
 
-/* ===== 场次列表 ===== */
-.session-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+/* ===== 场次列表（表格） ===== */
+.session-table {
+  width: 100%;
 }
 
-.session-row {
-  display: grid;
-  grid-template-columns: 210px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 16px;
-  padding: 14px 16px;
-  border-radius: 14px;
-  border: 1px solid #eef2f7;
-  background: linear-gradient(180deg, #ffffff, #fcfdff);
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+.session-table :deep(.el-table__cell) {
+  vertical-align: middle;
 }
 
-.session-row:hover {
-  border-color: rgba(251, 146, 60, 0.4);
-  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.06);
-  transform: translateY(-1px);
+.session-table :deep(.el-table__header th),
+.picker-table :deep(.el-table__header th) {
+  background: #f8fafc;
+  color: #43566a;
+  font-weight: 600;
 }
 
-.session-row.is-live {
-  border-color: rgba(244, 63, 94, 0.32);
-  background: linear-gradient(180deg, #fff8f9, #ffffff);
-  box-shadow: 0 8px 22px rgba(244, 63, 94, 0.08);
+.session-table :deep(.row-live) {
+  background: linear-gradient(90deg, #fff5f7, #ffffff);
 }
 
-.row-time {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+.session-table :deep(.row-live .row-range) {
+  color: #e11d48;
+}
+
+.session-table :deep(.row-done .row-range) {
+  color: #94a3b8;
 }
 
 .row-index {
@@ -1153,13 +1224,13 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
-.session-row.is-live .row-index {
+.session-table :deep(.row-live .row-index) {
   background: rgba(244, 63, 94, 0.12);
   color: #e11d48;
 }
 
 .row-range {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.01em;
@@ -1172,23 +1243,7 @@ onBeforeUnmount(() => {
   font-weight: 400;
 }
 
-.row-status {
-  font-size: 12px;
-  font-weight: 600;
-  color: #64748b;
-}
 
-.session-row.is-live .row-status {
-  color: #e11d48;
-}
-
-.session-row.is-soon .row-status {
-  color: #d97706;
-}
-
-.session-row.is-done .row-status {
-  color: #94a3b8;
-}
 
 .row-goods {
   display: flex;
@@ -1254,13 +1309,6 @@ onBeforeUnmount(() => {
   font-size: 13px;
 }
 
-.row-ops {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex-shrink: 0;
-}
-
 /* ===== 空态 ===== */
 .empty-state {
   display: flex;
@@ -1303,6 +1351,19 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   justify-content: center;
   margin-top: 10px;
+}
+
+/* 操作列：多个按钮固定在一行，不因列宽被挤到下一行 */
+.ops-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.ops-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
 }
 
 /* ===== 卡片底部 ===== */
@@ -1477,39 +1538,38 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
-.picker-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  max-height: 46vh;
-  overflow-y: auto;
-  padding: 2px;
+.picker-table {
+  width: 100%;
+  min-height: 300px;
 }
 
-.picker-item {
+.picker-table :deep(.el-table__cell) {
+  vertical-align: middle;
+}
+
+.picker-table :deep(.el-table__row) {
+  cursor: pointer;
+}
+
+.product-cell {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 12px;
-  border-radius: 10px;
-  border: 1px solid #eef2f7;
-  background: #fff;
-  cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+  min-width: 0;
 }
 
-.picker-item:hover {
-  border-color: rgba(251, 146, 60, 0.4);
+.product-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1f2937;
 }
 
-.picker-item.is-checked {
-  border-color: rgba(249, 115, 22, 0.6);
-  background: rgba(251, 146, 60, 0.06);
-  box-shadow: inset 0 0 0 1px rgba(249, 115, 22, 0.2);
-}
-
-.picker-check {
-  flex-shrink: 0;
+.picker-unselected {
+  color: #b6c0cd;
+  font-size: 12px;
 }
 
 .picker-img {
@@ -1530,45 +1590,7 @@ onBeforeUnmount(() => {
   font-weight: 700;
 }
 
-.picker-info {
-  flex: 1;
-  min-width: 0;
-}
-
-.picker-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13px;
-  font-weight: 600;
-  color: #1f2937;
-}
-
-.picker-meta {
-  margin-top: 2px;
-  color: #94a3b8;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.picker-meta .dot {
-  margin: 0 4px;
-  font-style: normal;
-  color: #d4dbe3;
-}
-
-.picker-added {
-  flex-shrink: 0;
-  padding: 1px 8px;
-  border-radius: 99px;
-  background: rgba(249, 115, 22, 0.12);
-  color: #ea580c;
-  font-size: 11px;
-  font-weight: 600;
-}
-
 .picker-empty {
-  grid-column: 1 / -1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1585,23 +1607,7 @@ onBeforeUnmount(() => {
   font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 600px) {
-  .picker-list {
-    grid-template-columns: 1fr;
-  }
-}
-
 /* ===== 小屏 ===== */
-@media (max-width: 860px) {
-  .session-row {
-    grid-template-columns: 1fr;
-    gap: 10px;
-  }
-
-  .row-ops {
-    justify-content: flex-end;
-  }
-}
 
 @media (max-width: 640px) {
   .fs-hero {

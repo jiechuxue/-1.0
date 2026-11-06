@@ -2,7 +2,7 @@
 import { ref, reactive, computed, watch, onMounted, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Search, Refresh, Edit, Delete, View, WarningFilled, Upload, Download, CircleCheck } from '@element-plus/icons-vue'
+import { Plus, Search, Refresh, Edit, Delete, View, Warning, Upload, Download, CircleCheck } from '@element-plus/icons-vue'
 import * as XLSX from 'xlsx'
 import {
   getMyProductList,
@@ -1837,7 +1837,7 @@ onMounted(fetchList)
             总库存自动 = 各「商品品种」库存之和，无需手填
           </div>
           <div v-else-if="willAutoDelist" class="field-hint">
-            <el-icon><WarningFilled /></el-icon>
+            <el-icon><Warning /></el-icon>
             库存为 0，保存后将自动下架（补货后可再手动上架）
           </div>
         </el-form-item>

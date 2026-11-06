@@ -1144,8 +1144,10 @@ export class UsersService {
               shopName: application.shopName,
               category: application.category,
               contactName: application.contactName,
-              // 实名：开店主体本人，注册时已落到店主账号上（前端两处都展示）
-              realName: application.realName,
+              // 统一社会信用代码：新申请的主体凭证，替代原来的实名
+              creditCode: application.creditCode,
+              shopAddress: application.shopAddress,
+              businessLicense: application.businessLicense,
               phone: application.phone,
               status: application.status,
               grantedCode: application.grantedCode,

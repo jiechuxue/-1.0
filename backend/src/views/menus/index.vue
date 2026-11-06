@@ -4,13 +4,17 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh, Top, Bottom, Delete } from '@element-plus/icons-vue'
 import { getAdminMenuTree, updateMenu, reorderMenus, deleteMenu } from '@/api/menu'
 import { menuIcons } from '@/config/menuIcons'
+import SubPage from '@/components/SubPage.vue'
+import { useSubPage } from '@/composables/useSubPage'
+
+// 编辑菜单是同一路由下的一层页面（?panel=edit&id=xx），不再是弹窗
+const { panel, panelId, openPanel, closePanel } = useSubPage()
 
 // ===== 数据 =====
 const tree = ref([])
 const loading = ref(false)
 
-// 编辑弹窗
-const editVisible = ref(false)
+// 编辑页（替代原弹窗）
 const formRef = ref(null)
 const submitting = ref(false)
 const form = reactive({ id: null, label: '', icon: '', parentId: null, sort: 0, childCount: 0 })
@@ -117,7 +121,7 @@ const onDelete = async () => {
   try {
     const { deleted } = await deleteMenu(form.id)
     ElMessage.success(`已删除 ${deleted} 项`)
-    editVisible.value = false
+    await closePanel()
     await load()
   } catch {
     /* 请求层已 toast */
@@ -144,7 +148,7 @@ const parentOptions = computed(() => {
   return opts
 })
 
-const openEdit = (row) => {
+const fillForm = (row) => {
   Object.assign(form, {
     id: row.id,
     label: row.label,
@@ -153,7 +157,11 @@ const openEdit = (row) => {
     sort: row.sort || 0,
     childCount: (row.children || []).length
   })
-  editVisible.value = true
+}
+
+const openEdit = (row) => {
+  fillForm(row)
+  openPanel('edit', { id: row.id })
   nextTick(() => formRef.value?.clearValidate())
 }
 
@@ -176,7 +184,7 @@ const submit = async () => {
       parentId: form.parentId === '' ? null : Number(form.parentId)
     })
     ElMessage.success('已保存')
-    editVisible.value = false
+    await closePanel()
     await load()
   } catch {
     /* 请求层已 toast */
@@ -185,12 +193,31 @@ const submit = async () => {
   }
 }
 
-onMounted(load)
+// 直接刷新 / 外部链接进来时按 id 复原：菜单没有单条详情接口，从整棵树里找回来
+const findNode = (nodes, id) => {
+  for (const n of nodes) {
+    if (Number(n.id) === Number(id)) return n
+    const hit = findNode(n.children || [], id)
+    if (hit) return hit
+  }
+  return null
+}
+
+const restorePanel = () => {
+  if (panel.value !== 'edit' || !panelId.value) return
+  const node = findNode(tree.value, panelId.value)
+  if (node) fillForm(node)
+}
+
+onMounted(async () => {
+  await load()
+  restorePanel()
+})
 </script>
 
 <template>
   <div class="menu-page">
-    <div class="page-hero">
+    <div v-show="!panel" class="page-hero">
       <div class="head-left">
         <div class="head-badge">
           <el-icon :size="22"><component :is="ICON.menu" /></el-icon>
@@ -205,7 +232,7 @@ onMounted(load)
       </div>
     </div>
 
-    <el-card shadow="never" class="table-card">
+    <el-card v-show="!panel" shadow="never" class="table-card">
       <el-table
         v-loading="loading"
         :data="tree"
@@ -265,9 +292,14 @@ onMounted(load)
       </el-table>
     </el-card>
 
-    <!-- 编辑弹窗 -->
-    <el-dialog v-model="editVisible" title="编辑菜单" width="480px" :close-on-click-modal="false">
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="72px">
+    <!-- 编辑菜单（整页，不再是弹窗） -->
+    <SubPage
+      v-if="panel === 'edit'"
+      title="编辑菜单"
+      :subtitle="`菜单 #${form.id ?? '—'} · ${form.label || '未命名'}`"
+      @back="closePanel"
+    >
+      <el-form ref="formRef" :model="form" :rules="rules" label-width="72px" class="menu-form">
         <el-form-item label="名称" prop="label">
           <el-input v-model="form.label" maxlength="100" placeholder="菜单显示名" />
         </el-form-item>
@@ -300,11 +332,11 @@ onMounted(load)
             @click="onDelete"
           >删除该菜单</el-button>
           <span class="footer-spacer"></span>
-          <el-button @click="editVisible = false">取消</el-button>
+          <el-button @click="closePanel">取消</el-button>
           <el-button type="primary" :loading="submitting" @click="submit">保存</el-button>
         </div>
       </template>
-    </el-dialog>
+    </SubPage>
   </div>
 </template>
 
@@ -353,6 +385,11 @@ onMounted(load)
   margin: 4px 0 0;
   font-size: 13px;
   color: #6b7280;
+}
+
+/* 编辑页表单：原本在 480px 弹窗里，整页后收窄 */
+.menu-form {
+  max-width: 560px;
 }
 
 .table-card {

@@ -581,10 +581,6 @@ export class AuthService {
       // 这样用户端店铺页 / 管理端商家详情一上来就显示申请时那个名字，不必商家再手改。
       // 员工账号与全局码注册的独立商家没有申请单，保持为空。
       nickname: grantedApplication?.shopName?.trim() || undefined,
-      // 实名：申请时填的那个真实姓名，开店后落到店主账号上（管理端核对身份用）。
-      // 与上面的 nickname（店铺名）分开存 —— 实名不该覆盖店铺对外的展示名。
-      // 老申请单（该字段上线前提交的）没有实名，保持 null。
-      realName: grantedApplication?.realName?.trim() || undefined,
       // 员工账号：归属到「商家码」对应的店主；独立商家 / 申请通过的店主保持 null
       merchantId: ownerId ?? undefined,
     });

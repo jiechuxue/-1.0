@@ -5,8 +5,14 @@
  * 2026-09-24 对齐：原来是「电子产品 / 手机 / 服装 / 食品 / 其他」，
  * 与库里真实数据完全对不上 —— 选任何一项都筛不出商品（库里用的是「手机数码」「服饰配饰」这类）。
  *
- * ⚠ 以后新增分类要两端一起改，否则后台 / 商家端又会各造一套值。
+ * ⚠ 这里的第一段常量现在是**兜底值**：分类字典已经搬到数据库（categories 表），
+ *   由「系统管理 → 分类管理」维护。页面启动时会调 loadCategoryDict() 从
+ *   `/api/categories` 拉一次，拉到就用接口的（分类管理里新增/改名/停用立刻生效），
+ *   拉不到才回落到下面的常量 —— 所以后台挂了也不会出现「分类下拉是空的」。
  */
+import { ref } from 'vue'
+import { getCategoryTree } from '@/api/category'
+
 export const PRODUCT_CATEGORIES = [
   '电脑办公',
   '家居家具',
@@ -93,6 +99,85 @@ export const CATEGORY_TREE = Object.entries(SUBCATEGORIES).map(([label, subs]) =
 /** 全部已知小分类名（叶子）集合，用于回填时只点亮已知叶子 */
 export const SUBCATEGORY_SET = new Set(Object.values(SUBCATEGORIES).flat())
 
+/**
+ * 运行时分类字典（接口版）。
+ *
+ * 上面那些常量只在接口拿不到时兜底；页面里绑定/判断请一律走下面这几个 ref，
+ * 这样「分类管理」里新增或改名后，商品编辑页的下拉不用刷新就能跟上。
+ * 由 layouts/AdminLayout.vue 在挂载时调 loadCategoryDict() 载入一次。
+ */
+export const categoryTree = ref(CATEGORY_TREE)
+export const categoryOptions = ref(CATEGORY_OPTIONS)
+export const categoryNames = ref(PRODUCT_CATEGORIES)
+
+const subcategorySet = ref(SUBCATEGORY_SET)
+const subcategoryParentMap = ref(
+  Object.entries(SUBCATEGORIES).reduce((map, [parent, subs]) => {
+    for (const sub of subs) map[sub] = parent
+    return map
+  }, {})
+)
+
+/** 是否是个二级（叶子）分类名 */
+export const isSubcategory = (name) => subcategorySet.value.has(name)
+
 /** 某个小分类名属于哪个大分类；不在表里返回 undefined */
-export const parentOfSubcategory = (sub) =>
-  Object.keys(SUBCATEGORIES).find((b) => SUBCATEGORIES[b].includes(sub))
+export const parentOfSubcategory = (sub) => subcategoryParentMap.value[sub]
+
+/** 接口返回的树 → cascader 选项 + 各种索引，一次性替换掉上面的 ref */
+const applyCategoryTree = (list) => {
+  const names = []
+  const options = [{ label: '全部', value: '' }]
+  const tree = []
+  const subSet = new Set()
+  const parentMap = {}
+
+  for (const cat of list) {
+    const name = String(cat?.name ?? '').trim()
+    if (!name) continue
+    names.push(name)
+    options.push({ label: name, value: name })
+
+    const children = (cat.children || [])
+      .map((k) => String(k?.name ?? '').trim())
+      .filter(Boolean)
+
+    tree.push({
+      value: name,
+      label: name,
+      children: children.map((sub) => ({ value: sub, label: sub }))
+    })
+    for (const sub of children) {
+      subSet.add(sub)
+      // 同名子分类（「平板」在电脑办公 / 手机数码下都有）取先出现的那个，
+      // 与商品只存名字的既有口径一致
+      if (parentMap[sub] === undefined) parentMap[sub] = name
+    }
+  }
+  if (!names.length) return
+
+  categoryNames.value = names
+  categoryOptions.value = options
+  categoryTree.value = tree
+  subcategorySet.value = subSet
+  subcategoryParentMap.value = parentMap
+}
+
+let dictLoading = null
+/**
+ * 从后端拉分类字典（幂等：并发调用共用同一个请求）。
+ * 失败就静默保留兜底常量 —— 分类下拉不该因为一次接口抖动变成空列表。
+ */
+export const loadCategoryDict = () => {
+  if (dictLoading) return dictLoading
+  dictLoading = getCategoryTree()
+    .then((list) => {
+      if (Array.isArray(list)) applyCategoryTree(list)
+      return true
+    })
+    .catch(() => false)
+    .finally(() => {
+      dictLoading = null
+    })
+  return dictLoading
+}

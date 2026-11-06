@@ -14,9 +14,10 @@ import {
   Setting,
   ChatDotRound,
   Ticket,
-  UserFilled,
+  User,
   Lock,
-  Star
+  Star,
+  Close
 } from '@element-plus/icons-vue'
 import DisplaySettings from '@/components/DisplaySettings.vue'
 import { fontSizeScale } from '@/utils/fontSize'
@@ -50,6 +51,13 @@ const asideWidth = computed(() => (isCollapse.value ? '64px' : '220px'))
 // 弹层宽度跟着字号缩放：面板里就有「调大字号」这一项，
 // 宽度写死 286 时选完「特大」弹层里的说明文字会挤成两三行。
 const settingsWidth = computed(() => Math.round(320 * fontSizeScale.value))
+const settingsPopover = ref(null)
+
+// 设置面板里的「店铺信息」入口：先收起弹层再跳转，避免弹层停在页面上
+const openShopInfo = () => {
+  settingsPopover.value?.hide()
+  router.push('/merchant/shop-info')
+}
 
 // 换布局时重置手动收起状态：从紧凑栏切回侧边菜单，期待看到的是展开的完整菜单
 watch(menuLayout, () => {
@@ -63,19 +71,6 @@ watch(menuLayout, () => {
  */
 const menuItems = [
   { index: '/merchant/dashboard', label: '工作台', icon: Shop },
-  {
-    // 店铺设置：一级菜单，展开为 店铺信息 / 店员管理 两个二级项。
-    // 三项均仅店主可见（ownerOnly 已在 visibleMenuItems / 路由守卫各拦一道）。
-    // 父级 index 用非路由标识，避免与子项 /merchant/shop-info 的 default-active 撞车。
-    index: '/merchant/shop-mgmt',
-    label: '店铺设置',
-    icon: Setting,
-    ownerOnly: true,
-    children: [
-      { index: '/merchant/shop-info', label: '店铺信息', icon: Shop, ownerOnly: true },
-      { index: '/merchant/staff', label: '店员管理', icon: UserFilled, ownerOnly: true }
-    ]
-  },
   {
     // 商品管理：一级菜单展开为商品列表 / 组合套餐 / 优惠券。
     // 父级 index 用非路由标识（避免与子项 /merchant/products 的 default-active 撞车），
@@ -108,9 +103,21 @@ const menuItems = [
     key: 'messages',
     permission: 'messages'
   },
-  // ownerOnly：商家码只对**店主**显示（店员菜单里不出现）。
-  // 别用 permission —— 那是店主分配给店员的授权项，方向正好相反
-  { index: '/merchant/shop-code', label: '商家码', icon: Ticket, ownerOnly: true }
+  {
+    // 店铺设置：一级菜单，展开为 店员管理 / 店员码 两个二级项。
+    // 三项均仅店主可见（ownerOnly 已在 visibleMenuItems / 路由守卫各拦一道）。
+    // 父级 index 用非路由标识，避免与子项 /merchant/shop-info 的 default-active 撞车。
+    index: '/merchant/shop-mgmt',
+    label: '店铺设置',
+    icon: Setting,
+    ownerOnly: true,
+    children: [
+      { index: '/merchant/staff', label: '店员管理', icon: User, ownerOnly: true },
+      // 店员码只对店主显示：它是发给员工的凭证，由店主保管与分发。
+      // 别用 permission —— 那是店主分配给店员的授权项，方向正好相反
+      { index: '/merchant/shop-code', label: '店员码', icon: Ticket, ownerOnly: true }
+    ]
+  }
 ]
 
 /**
@@ -150,7 +157,7 @@ const routeCrumbs = {
   '/merchant/orders': ['订单管理', '订单列表'],
   '/merchant/aftersales': ['订单管理', '售后管理'],
   '/merchant/messages': ['消息中心'],
-  '/merchant/shop-code': ['商家码']
+  '/merchant/shop-code': ['店铺设置', '店员码']
 }
 
 /** 该菜单项上是否有未读角标（目前只有消息中心需要） */
@@ -159,14 +166,52 @@ const hasBadge = (item) => item.key === 'messages' && unreadTotal.value > 0
 // 未读数轮询：侧栏红点得在没有打开消息页时也能亮起来
 let unreadTimer = null
 
-const activeMenu = computed(() => route.path)
+// 订单详情是 /merchant/orders/:id，侧栏仍高亮「订单列表」
+const activeMenu = computed(() =>
+  route.path.startsWith('/merchant/orders/') ? '/merchant/orders' : route.path
+)
 
 const breadcrumbs = computed(() => {
   const list = [{ title: '首页', path: '/merchant/dashboard' }]
-  const crumbs = routeCrumbs[route.path]
+  // 详情页路径带 id，不是固定值，单独给一组父级 / 当前页
+  const crumbs = route.path.startsWith('/merchant/orders/')
+    ? ['订单管理', '订单详情']
+    : routeCrumbs[route.path]
   if (crumbs) crumbs.forEach((title) => list.push({ title }))
   return list
 })
+
+// ---------- 页签导航 ----------
+// 工作台作为固定页签，其余页面按访问顺序追加；页签只存在当前会话，
+// 刷新后保留「工作台 + 当前页」，不额外落库。
+const HOME_TAB = { path: '/merchant/dashboard', title: '工作台', closable: false }
+const routeTabs = ref([{ ...HOME_TAB }])
+
+watch(
+  () => route.path,
+  (path) => {
+    if (!route.meta.title) return
+    if (routeTabs.value.some((tab) => tab.path === path)) return
+    routeTabs.value.push({
+      path,
+      title: route.meta.title,
+      closable: path !== HOME_TAB.path
+    })
+  },
+  { immediate: true }
+)
+
+const closeRouteTab = (tab) => {
+  if (!tab.closable) return
+  const index = routeTabs.value.findIndex((item) => item.path === tab.path)
+  if (index === -1) return
+  routeTabs.value.splice(index, 1)
+  // 关闭的是当前页时，回到左侧相邻页签，没有就回工作台
+  if (route.path === tab.path) {
+    const next = routeTabs.value[index - 1] || routeTabs.value[index] || HOME_TAB
+    router.push(next.path)
+  }
+}
 
 // 名称优先取 profile 里的名称（商家 = 店铺名），拿不到才退到登录时存的账号名：
 // 「设置 → 个人信息」改完名称要立刻反映在这里
@@ -344,10 +389,11 @@ onUnmounted(() => {
 
       <el-menu
         :default-active="activeMenu"
+        unique-opened
         :collapse="isCollapse"
         router
-        background-color="#001529"
-        text-color="#bfcbd9"
+        background-color="#0b2140"
+        text-color="#a8b8cf"
         active-text-color="#ffffff"
         class="merchant-menu"
       >
@@ -406,9 +452,10 @@ onUnmounted(() => {
         </div>
         <el-menu
           :default-active="activeMenu"
+          unique-opened
           router
-          background-color="#001529"
-          text-color="#bfcbd9"
+          background-color="#0b2140"
+          text-color="#a8b8cf"
           active-text-color="#ffffff"
           class="merchant-menu"
         >
@@ -456,6 +503,7 @@ onUnmounted(() => {
             <el-menu
               class="header-menu"
               mode="horizontal"
+              unique-opened
               :ellipsis="false"
               :default-active="activeMenu"
               router
@@ -510,6 +558,7 @@ onUnmounted(() => {
           <!-- 设置面板：个人信息（落库）+ 字体大小 / 菜单栏布局（本机偏好）。
                入口放在头像左边，点开才展开 -->
           <el-popover
+            ref="settingsPopover"
             placement="bottom-end"
             :width="settingsWidth"
             trigger="click"
@@ -525,7 +574,7 @@ onUnmounted(() => {
                 <el-icon><Setting /></el-icon>
               </button>
             </template>
-            <DisplaySettings />
+            <DisplaySettings :is-owner="isOwner" @open-shop-info="openShopInfo" />
           </el-popover>
 
           <el-dropdown @command="handleCommand">
@@ -553,6 +602,31 @@ onUnmounted(() => {
           </el-dropdown>
         </div>
       </el-header>
+
+      <!-- 页签导航：记录本次会话看过的页面，支持切换与关闭 -->
+      <div class="route-tabs" role="tablist" aria-label="已打开页面">
+        <button
+          v-for="tab in routeTabs"
+          :key="tab.path"
+          type="button"
+          role="tab"
+          class="route-tab"
+          :class="{ 'is-active': route.path === tab.path }"
+          :aria-selected="route.path === tab.path"
+          @click="router.push(tab.path)"
+        >
+          <span class="tab-dot" aria-hidden="true"></span>
+          <span class="tab-title">{{ tab.title }}</span>
+          <el-icon
+            v-if="tab.closable"
+            class="tab-close"
+            title="关闭"
+            @click.stop="closeRouteTab(tab)"
+          >
+            <Close />
+          </el-icon>
+        </button>
+      </div>
 
       <!-- 修改密码：验证原密码 → 设置新密码，成功后强制重新登录 -->
       <el-dialog
@@ -622,7 +696,8 @@ onUnmounted(() => {
 
 /* ---------- 侧边栏 ---------- */
 .merchant-aside {
-  background-color: #001529;
+  background-color: #0b2140;
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
   display: flex;
   flex-direction: column;
   transition: width 0.28s ease;
@@ -630,7 +705,7 @@ onUnmounted(() => {
   position: relative;
 }
 
-/* 底部一团品牌色光晕，避免大面积纯深色显得死板 */
+/* 底部一团品牌蓝光晕，深色侧栏更有纵深 */
 .merchant-aside::after {
   content: '';
   position: absolute;
@@ -640,7 +715,7 @@ onUnmounted(() => {
   height: 320px;
   transform: translateX(-50%);
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(47, 128, 237, 0.3), transparent 68%);
+  background: radial-gradient(circle, rgba(37, 99, 235, 0.3), transparent 68%);
   pointer-events: none;
 }
 
@@ -650,32 +725,30 @@ onUnmounted(() => {
   align-items: center;
   gap: 11px;
   padding: 0 16px;
-  background: linear-gradient(180deg, #06243f 0%, #001a30 100%);
+  background: linear-gradient(180deg, #0e2a4e 0%, #0b2140 100%);
   flex-shrink: 0;
   overflow: hidden;
   position: relative;
   z-index: 1;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
 }
 
+/* 纯线性品牌图标：不套渐变底座 */
 .logo-badge {
   width: 34px;
   height: 34px;
-  border-radius: 10px 10px 10px 3px;
-  background: linear-gradient(135deg, #409eff, #28b4ff);
   color: #fff;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: calc(18px * var(--fs-scale));
+  font-size: calc(23px * var(--fs-scale));
   flex-shrink: 0;
-  box-shadow: 0 6px 16px rgba(64, 158, 255, 0.42);
 }
 
 .logo-text {
   font-size: calc(15px * var(--fs-scale));
-  font-weight: 600;
-  color: #fff;
+  font-weight: 700;
+  color: #ffffff;
   white-space: nowrap;
   letter-spacing: 0.8px;
 }
@@ -697,7 +770,7 @@ onUnmounted(() => {
 :deep(.el-menu-item) {
   height: 44px;
   line-height: 44px;
-  color: #bfcbd9;
+  color: #a8b8cf;
   font-size: calc(14px * var(--fs-scale));
   margin: 4px 8px;
   border-radius: 10px;
@@ -710,11 +783,11 @@ onUnmounted(() => {
   margin-right: 10px;
 }
 
-/* 二级菜单的父级标题：与一级菜单项保持同一套深色样式 */
+/* 二级菜单的父级标题：与一级菜单项保持同一套深底样式 */
 :deep(.el-sub-menu__title) {
   height: 44px;
   line-height: 44px;
-  color: #bfcbd9;
+  color: #a8b8cf;
   font-size: calc(14px * var(--fs-scale));
   margin: 4px 8px;
   border-radius: 10px;
@@ -728,13 +801,13 @@ onUnmounted(() => {
 }
 
 :deep(.el-sub-menu__title:hover) {
-  background-color: rgba(255, 255, 255, 0.07) !important;
-  color: #fff !important;
+  background-color: rgba(255, 255, 255, 0.06) !important;
+  color: #ffffff !important;
 }
 
-/* 展开着、且含选中子项时，父级标题只提亮文字，蓝色渐变留给选中的子项 */
+/* 展开着、且含选中子项时，父级标题用浅蓝提亮，实色留给选中的子项 */
 :deep(.el-sub-menu.is-active > .el-sub-menu__title) {
-  color: #fff !important;
+  color: #93c5fd !important;
 }
 
 /* 折叠态（含「紧凑侧栏」布局）：父级标题同样要清内边距、居中，箭头隐藏 */
@@ -769,15 +842,15 @@ onUnmounted(() => {
 }
 
 :deep(.el-menu-item:hover) {
-  background-color: rgba(255, 255, 255, 0.07) !important;
-  color: #fff !important;
+  background-color: rgba(255, 255, 255, 0.06) !important;
+  color: #ffffff !important;
 }
 
 :deep(.el-menu-item.is-active) {
-  background: linear-gradient(135deg, #409eff, #2f80ed) !important;
+  background: linear-gradient(135deg, var(--c-brand-bright), var(--c-brand)) !important;
   color: #fff !important;
   font-weight: 600;
-  box-shadow: 0 6px 16px rgba(47, 128, 237, 0.38);
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.3);
 }
 
 .collapse-btn {
@@ -788,18 +861,20 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  color: #a9bacd;
+  color: #9fb0c8;
   cursor: pointer;
-  background: rgba(255, 255, 255, 0.04);
-  transition: background-color 0.2s, color 0.2s;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: background-color 0.2s, color 0.2s, border-color 0.2s;
   flex-shrink: 0;
   position: relative;
   z-index: 1;
 }
 
 .collapse-btn:hover {
-  background: rgba(64, 158, 255, 0.18);
-  color: #fff;
+  background: rgba(59, 130, 246, 0.18);
+  border-color: rgba(147, 197, 253, 0.3);
+  color: #ffffff;
 }
 
 .collapse-text {
@@ -811,7 +886,7 @@ onUnmounted(() => {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background-color: #001529;
+  background-color: #0b2140;
 }
 
 .main-container {
@@ -822,10 +897,10 @@ onUnmounted(() => {
 /* ---------- 顶栏 ---------- */
 .merchant-header {
   height: 60px;
-  background: rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(12px) saturate(160%);
   border-bottom: 1px solid var(--line);
-  box-shadow: 0 4px 16px -10px rgba(16, 42, 74, 0.28);
+  box-shadow: 0 4px 16px -12px rgba(21, 46, 84, 0.24);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -975,10 +1050,10 @@ onUnmounted(() => {
 }
 
 :deep(.header-menu.el-menu--horizontal > .el-menu-item.is-active) {
-  background: linear-gradient(135deg, #409eff, #2f80ed);
+  background: linear-gradient(135deg, var(--c-brand-bright), var(--c-brand));
   color: #fff;
   font-weight: 600;
-  box-shadow: 0 6px 16px -6px rgba(47, 128, 237, 0.45);
+  box-shadow: 0 6px 16px -6px rgba(37, 99, 235, 0.45);
 }
 
 /* 顶栏二级菜单：父级标题与一级菜单项同款胶囊，展开后弹层由 EP 默认样式兜底 */
@@ -1007,10 +1082,10 @@ onUnmounted(() => {
 
 /* 子项被选中时，父级标题同样给到选中态（蓝色渐变），保持顶栏视觉一致 */
 :deep(.header-menu.el-menu--horizontal > .el-sub-menu.is-active .el-sub-menu__title) {
-  background: linear-gradient(135deg, #409eff, #2f80ed);
+  background: linear-gradient(135deg, var(--c-brand-bright), var(--c-brand));
   color: #fff;
   font-weight: 600;
-  box-shadow: 0 6px 16px -6px rgba(47, 128, 237, 0.45);
+  box-shadow: 0 6px 16px -6px rgba(37, 99, 235, 0.45);
 }
 
 .user-info {
@@ -1031,7 +1106,7 @@ onUnmounted(() => {
 
 .user-info :deep(.el-avatar) {
   border: 2px solid #fff;
-  box-shadow: 0 2px 6px rgba(16, 42, 74, 0.14);
+  box-shadow: 0 2px 6px rgba(21, 46, 84, 0.14);
 }
 
 .user-name {
@@ -1064,15 +1139,110 @@ onUnmounted(() => {
   color: var(--c-brand);
 }
 
-/* ---------- 内容区 ---------- */
+/* ---------- 页签导航 ---------- */
+.route-tabs {
+  flex-shrink: 0;
+  height: 42px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.route-tabs::-webkit-scrollbar {
+  height: 0;
+}
+
+.route-tab {
+  flex-shrink: 0;
+  height: 28px;
+  padding: 0 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--t-3);
+  font-size: calc(12.5px * var(--fs-scale));
+  font-family: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.2s var(--ease), background-color 0.2s var(--ease),
+    border-color 0.2s var(--ease);
+}
+
+.route-tab:hover {
+  color: var(--c-brand);
+  background: var(--c-brand-50);
+}
+
+.route-tab.is-active {
+  color: var(--c-brand);
+  font-weight: 600;
+  background: #eef5ff;
+  border-color: var(--c-brand-200);
+}
+
+.tab-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #c4d2e5;
+  transition: background-color 0.2s var(--ease);
+}
+
+.route-tab.is-active .tab-dot {
+  background: var(--c-brand);
+}
+
+.tab-close {
+  width: 14px;
+  height: 14px;
+  margin-left: 1px;
+  border-radius: 50%;
+  font-size: 11px;
+  color: #9fb0c6;
+  opacity: 0;
+  transition: opacity 0.2s var(--ease), background-color 0.2s var(--ease),
+    color 0.2s var(--ease);
+}
+
+.route-tab:hover .tab-close,
+.route-tab.is-active .tab-close {
+  opacity: 1;
+}
+
+.tab-close:hover {
+  color: var(--c-brand);
+  background: #dbe9fb;
+}
+
+@media (max-width: 768px) {
+  .route-tabs {
+    height: 40px;
+    padding: 0 12px;
+  }
+}
+
 .merchant-main {
   background-color: var(--bg);
-  /* 右上角一团极淡的品牌光晕，让大块留白不至于发闷 */
+  /* 冷白蓝底 + 两团极淡蓝光：白色卡片浮在上面，页面不发灰也不花 */
   background-image: radial-gradient(
-    1100px 380px at 88% -10%,
-    rgba(47, 128, 237, 0.07),
-    transparent 70%
-  );
+      900px 320px at 92% -12%,
+      rgba(37, 99, 235, 0.07),
+      transparent 70%
+    ),
+    radial-gradient(
+      700px 300px at 4% 104%,
+      rgba(147, 197, 253, 0.12),
+      transparent 72%
+    );
   padding: 22px;
   overflow-y: auto;
   min-width: 0;

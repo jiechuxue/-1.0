@@ -9,7 +9,12 @@ import {
   updateCouponStatus,
   deleteCoupon
 } from '@/api/coupon'
-import { PRODUCT_CATEGORIES } from '@/config/categories'
+import { categoryNames } from '@/config/categories'
+import SubPage from '@/components/SubPage.vue'
+import { useSubPage } from '@/composables/useSubPage'
+
+// 表单 / 详情是同一路由下的一层页面（?panel=form|detail&id=xx），不再是弹窗
+const { panel, panelId, openPanel, closePanel } = useSubPage()
 
 const loading = ref(false)
 const tableData = ref([])
@@ -97,8 +102,8 @@ const reset = () => {
 }
 
 /* ---------- 新建（平台券） / 编辑 ---------- */
-const dialogVisible = ref(false)
-const dialogTitle = ref('发布平台优惠券')
+const formMode = ref('create')
+const dialogTitle = computed(() => (formMode.value === 'edit' ? '编辑优惠券' : '发布平台优惠券'))
 const formRef = ref(null)
 const submitting = ref(false)
 
@@ -143,7 +148,7 @@ const rules = {
 const originLabel = (row) => (row.origin === 'mall' ? '平台券' : '商家券')
 
 const openCreate = () => {
-  dialogTitle.value = '发布平台优惠券'
+  formMode.value = 'create'
   Object.assign(form, {
     id: null,
     title: '',
@@ -159,12 +164,13 @@ const openCreate = () => {
     autoGrant: false
   })
   timeRange.value = null
-  dialogVisible.value = true
+  openPanel('form')
   nextTick(() => formRef.value?.clearValidate())
 }
 
-const openEdit = (row) => {
-  dialogTitle.value = '编辑优惠券'
+// 把一条券的数据灌进表单（编辑与「刷新后复原」共用）
+const fillForm = (row) => {
+  formMode.value = 'edit'
   Object.assign(form, {
     id: row.id,
     title: row.title,
@@ -180,7 +186,11 @@ const openEdit = (row) => {
     autoGrant: row.autoGrant === true
   })
   timeRange.value = row.startAt || row.endAt ? [new Date(row.startAt), new Date(row.endAt)] : null
-  dialogVisible.value = true
+}
+
+const openEdit = (row) => {
+  fillForm(row)
+  openPanel('form', { id: row.id })
   nextTick(() => formRef.value?.clearValidate())
 }
 
@@ -217,7 +227,7 @@ const submit = async () => {
       await createCoupon(payload)
       ElMessage.success('平台优惠券已发布')
     }
-    dialogVisible.value = false
+    await closePanel()
     load()
   } catch {
     /* 错误提示由 request() 统一弹 */
@@ -272,12 +282,27 @@ const handleDelete = (row) => {
 }
 
 /* ---------- 详情（只读） ---------- */
-const detailVisible = ref(false)
 const detailRow = ref(null)
 
 const openDetail = (row) => {
   detailRow.value = row
-  detailVisible.value = true
+  openPanel('detail', { id: row.id })
+}
+
+// 刷新 / 外部链接进来时按 id 复原。优惠券没有单条详情接口，
+// 用一页大列表把这条找回来（后台券总量有限，且不跨归属混查）
+const restorePanel = async () => {
+  if (!panelId.value) return
+  const id = Number(panelId.value)
+  try {
+    const res = await getCouponList({ page: 1, pageSize: 500, origin: origin.value })
+    const hit = (res?.list || []).find((c) => Number(c.id) === id)
+    if (!hit) return
+    if (panel.value === 'detail') detailRow.value = hit
+    else if (panel.value === 'form') fillForm(hit)
+  } catch (e) {
+    /* 拉不到就停在空页面，返回列表重进即可 */
+  }
 }
 
 // 详情里「优惠方式」/「归属」/「有效期」等按需格式化的展示辅助
@@ -294,7 +319,10 @@ const couponRangeText = (row) =>
 
 // 进页面即拉一次列表。⚠ 少了这一行页面会「空表格」，只有点查询/重置才出数据
 // （其它列表页都是这个写法：orders/products/aftersales/users）
-onMounted(load)
+onMounted(() => {
+  load()
+  restorePanel()
+})
 
 // 切 tabs（全部 / 平台券 / 商家券）时清掉当前归属里的筛选条件再重拉，
 // 免得某个 tab 里搜的关键词/状态带到另一个 tab
@@ -308,7 +336,7 @@ watch(activeTab, () => {
 
 <template>
   <div class="coupon-page">
-    <div class="page-hero">
+    <div v-show="!panel" class="page-hero">
       <div class="head-left">
         <div class="head-badge">
           <el-icon :size="22"><Ticket /></el-icon>
@@ -330,7 +358,7 @@ watch(activeTab, () => {
       </div>
     </div>
 
-    <div class="tabs-wrap">
+    <div v-show="!panel" class="tabs-wrap">
       <el-tabs v-model="activeTab" class="coupon-tabs">
         <el-tab-pane
           v-for="tab in tabOptions"
@@ -341,7 +369,7 @@ watch(activeTab, () => {
       </el-tabs>
     </div>
 
-    <div class="toolbar-card">
+    <div v-show="!panel" class="toolbar-card">
       <div class="toolbar">
         <el-input
           v-model="query.keyword"
@@ -370,7 +398,7 @@ watch(activeTab, () => {
       </div>
     </div>
 
-    <el-card shadow="never" class="table-card">
+    <el-card v-show="!panel" shadow="never" class="table-card">
       <el-table v-loading="loading" :data="tableData" class="coupon-table">
         <el-table-column label="来源" width="96">
           <template #default="{ row }">
@@ -497,11 +525,12 @@ watch(activeTab, () => {
       </div>
     </el-card>
 
-    <el-dialog
-      v-model="dialogVisible"
+    <!-- 新建 / 编辑（整页，不再是弹窗） -->
+    <SubPage
+      v-if="panel === 'form'"
       :title="dialogTitle"
-      width="560px"
-      :close-on-click-modal="false"
+      :subtitle="formMode === 'edit' ? `正在编辑券 #${form.id}` : '填写后立即发布到全商城'"
+      @back="closePanel"
     >
       <el-form
         ref="formRef"
@@ -548,7 +577,7 @@ watch(activeTab, () => {
 
         <el-form-item v-if="form.scope === 'category'" label="指定类目" prop="category">
           <el-select v-model="form.category" placeholder="选择类目" clearable filterable class="field-value">
-            <el-option v-for="c in PRODUCT_CATEGORIES" :key="c" :label="c" :value="c" />
+            <el-option v-for="c in categoryNames" :key="c" :label="c" :value="c" />
           </el-select>
         </el-form-item>
 
@@ -590,16 +619,17 @@ watch(activeTab, () => {
       </el-form>
 
       <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button @click="closePanel">取消</el-button>
         <el-button type="primary" :loading="submitting" @click="submit">确定</el-button>
       </template>
-    </el-dialog>
+    </SubPage>
 
-    <el-dialog
-      v-model="detailVisible"
+    <!-- 优惠券详情（整页） -->
+    <SubPage
+      v-if="panel === 'detail'"
       title="优惠券详情"
-      width="560px"
-      :close-on-click-modal="false"
+      :subtitle="detailRow?.title || '—'"
+      @back="closePanel"
     >
       <template v-if="detailRow">
         <div class="detail-head">
@@ -650,9 +680,9 @@ watch(activeTab, () => {
       </template>
 
       <template #footer>
-        <el-button @click="detailVisible = false">关闭</el-button>
+        <el-button @click="closePanel">返回列表</el-button>
       </template>
-    </el-dialog>
+    </SubPage>
   </div>
 </template>
 
@@ -1007,7 +1037,11 @@ watch(activeTab, () => {
   padding-top: 16px;
 }
 
-/* 表单 */
+/* 表单：原本在 560px 弹窗里，改成整页后收窄居中偏左，别把输入框拉成一整条 */
+.coupon-form {
+  max-width: 720px;
+}
+
 .coupon-form .field-value {
   width: 220px;
 }

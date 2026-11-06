@@ -2,7 +2,7 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { User, Lock, Shop, WarningFilled } from '@element-plus/icons-vue'
+import { User, Lock, Shop, Warning } from '@element-plus/icons-vue'
 import authApi from '@/api/auth'
 import unbanApi from '@/api/unbanApplication'
 import { applyAccountScope } from '@/config/permissions'
@@ -221,7 +221,7 @@ onMounted(() => {
     >
       <template #header>
         <div class="unban-header">
-          <el-icon class="unban-icon"><WarningFilled /></el-icon>
+          <el-icon class="unban-icon"><Warning /></el-icon>
           <div class="unban-titles">
             <h3>账号已被封禁</h3>
             <p>暂时无法登录商家端，可在此提交解禁申请</p>
@@ -279,7 +279,8 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, var(--c-ink-2) 0%, #002140 100%);
+  /* 白蓝底色：冷白打底，右下角一团淡蓝 */
+  background: linear-gradient(160deg, #e9eff8 0%, #f4f8fd 52%, #e2ebf7 100%);
   position: relative;
   overflow: hidden;
 }
@@ -288,9 +289,9 @@ onMounted(() => {
   content: '';
   position: absolute;
   inset: 0;
-  opacity: 0.24;
-  background-image: linear-gradient(rgba(255, 255, 255, 0.1) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.1) 1px, transparent 1px);
+  opacity: 0.5;
+  background-image: linear-gradient(rgba(37, 99, 235, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(37, 99, 235, 0.07) 1px, transparent 1px);
   background-size: 46px 46px;
   mask-image: linear-gradient(135deg, black, transparent 72%);
 }
@@ -301,7 +302,7 @@ onMounted(() => {
   width: 620px;
   height: 620px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 184, 108, 0.24), transparent 66%);
+  background: radial-gradient(circle, rgba(37, 99, 235, 0.16), transparent 66%);
   bottom: -310px;
   right: -230px;
 }
@@ -310,9 +311,9 @@ onMounted(() => {
   width: min(100%, 430px);
   padding: 48px 46px 34px;
   background: var(--surface);
-  border: 1px solid rgba(255, 255, 255, 0.65);
+  border: 1px solid var(--line);
   border-radius: 24px;
-  box-shadow: 0 26px 70px rgba(0, 21, 41, 0.3);
+  box-shadow: 0 26px 70px rgba(21, 46, 84, 0.16);
   position: relative;
   z-index: 1;
   animation: card-in 0.6s ease both;
@@ -324,15 +325,17 @@ onMounted(() => {
   min-height: 548px;
   border-radius: 28px;
   overflow: hidden;
-  box-shadow: 0 26px 70px rgba(6, 35, 30, 0.3);
+  background: var(--surface);
+  border: 1px solid rgba(37, 99, 235, 0.1);
+  box-shadow: 0 26px 70px rgba(21, 46, 84, 0.16);
   animation: card-in 0.6s ease both;
 }
 
 .auth-intro {
   width: 390px;
   padding: 48px 42px;
-  color: #fffdf9;
-  background: var(--c-ink);
+  color: #fff;
+  background: linear-gradient(150deg, #1d4ed8 0%, #2f6bed 55%, #3b82f6 100%);
   position: relative;
   overflow: hidden;
 }
@@ -344,16 +347,16 @@ onMounted(() => {
   height: 260px;
   right: -100px;
   bottom: -85px;
-  border: 1px solid rgba(64, 158, 255, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.32);
   border-radius: 50%;
-  box-shadow: 0 0 0 22px rgba(64, 158, 255, 0.08), 0 0 0 44px rgba(64, 158, 255, 0.06);
+  box-shadow: 0 0 0 22px rgba(255, 255, 255, 0.08), 0 0 0 44px rgba(255, 255, 255, 0.05);
 }
 
 .intro-label, .intro-caption {
   font-size: calc(10px * var(--fs-scale));
   font-weight: 800;
   letter-spacing: 2px;
-  color: #7cc4ff;
+  color: #bfdbfe;
 }
 
 .intro-mark {
@@ -363,14 +366,12 @@ onMounted(() => {
   display: grid;
   place-items: center;
   color: #ffffff;
-  background: linear-gradient(135deg, var(--c-brand-bright), #28b4ff);
-  border-radius: 14px 14px 14px 4px;
-  font-size: calc(23px * var(--fs-scale));
+  font-size: calc(30px * var(--fs-scale));
 }
 
 .auth-intro h2 {
   margin: 0;
-  color: #fffdf9;
+  color: #ffffff;
   font-size: calc(31px * var(--fs-scale));
   line-height: 1.35;
   letter-spacing: 1px;
@@ -378,7 +379,7 @@ onMounted(() => {
 
 .auth-intro p {
   margin: 20px 0 0;
-  color: rgba(255, 253, 249, 0.72);
+  color: rgba(255, 255, 255, 0.76);
   font-size: calc(14px * var(--fs-scale));
   line-height: 1.9;
 }
@@ -387,7 +388,7 @@ onMounted(() => {
   width: 42px;
   height: 3px;
   margin: 34px 0 16px;
-  background: var(--c-brand-bright);
+  background: rgba(255, 255, 255, 0.55);
 }
 
 .login-header {
@@ -395,18 +396,16 @@ onMounted(() => {
   margin-bottom: 30px;
 }
 
+/* 纯线性品牌图标：无底色、无阴影 */
 .logo-badge {
   width: 58px;
   height: 58px;
-  margin: 0 auto 18px;
-  border-radius: 18px 18px 18px 6px;
-  background: linear-gradient(135deg, var(--c-brand-bright), #28b4ff);
-  color: #fff;
+  margin: 0 auto 14px;
+  color: var(--c-brand);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: calc(29px * var(--fs-scale));
-  box-shadow: 7px 7px 0 #ffd19b;
+  font-size: calc(36px * var(--fs-scale));
 }
 
 .brand-kicker {
@@ -421,14 +420,14 @@ onMounted(() => {
 .login-title {
   font-size: calc(27px * var(--fs-scale));
   line-height: 1.2;
-  color: var(--c-ink-2);
+  color: var(--c-ink);
   margin: 0 0 9px;
   letter-spacing: 1px;
 }
 
 .login-subtitle {
   font-size: calc(14px * var(--fs-scale));
-  color: #89948f;
+  color: var(--t-3);
   margin: 0;
 }
 
@@ -439,7 +438,7 @@ onMounted(() => {
 :deep(.el-input__wrapper) {
   min-height: 48px;
   padding: 1px 15px;
-  background: #f5f7fa;
+  background: #f1f6fc;
   border: 1px solid transparent;
   border-radius: 12px;
   box-shadow: none;
@@ -450,11 +449,11 @@ onMounted(() => {
 :deep(.el-input__wrapper.is-focus) {
   background: #fff;
   border-color: var(--c-brand-bright);
-  box-shadow: 0 0 0 3px rgba(64, 158, 255, 0.12);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
 
 :deep(.el-input__inner) {
-  color: var(--c-ink-2);
+  color: var(--t-1);
 }
 
 .login-btn {
@@ -473,13 +472,13 @@ onMounted(() => {
 .login-btn:hover {
   transform: translateY(-2px);
   background: var(--c-brand);
-  box-shadow: 0 10px 22px rgba(47, 128, 237, 0.3);
+  box-shadow: 0 10px 22px rgba(37, 99, 235, 0.26);
 }
 
 .login-footer {
   text-align: center;
   font-size: calc(14px * var(--fs-scale));
-  color: #89948f;
+  color: var(--t-3);
   margin-top: 23px;
 }
 
@@ -524,13 +523,13 @@ onMounted(() => {
   margin: 0 0 3px;
   font-size: calc(17px * var(--fs-scale));
   font-weight: 700;
-  color: var(--c-ink-2);
+  color: var(--c-ink);
 }
 
 .unban-titles p {
   margin: 0;
   font-size: calc(12.5px * var(--fs-scale));
-  color: #89948f;
+  color: var(--t-3);
 }
 
 .unban-reason {

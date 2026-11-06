@@ -370,12 +370,20 @@ onMounted(load)
   color: #dc2626;
 }
 
+/* 父级 Settingslayout 的 .content 已经是一张卡片，这里不再叠一层：
+   只做扁平分组，多个区块之间用分割线隔开 */
 .card {
-  background: var(--bg-card);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
-  padding: 20px 22px;
-  margin-bottom: 16px;
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0;
+  margin-bottom: 0;
+}
+
+.card + .card {
+  margin-top: 26px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
 }
 
 .card-title {
@@ -386,9 +394,7 @@ onMounted(load)
 }
 
 .skeleton-wrap {
-  background: var(--bg-card);
-  border-radius: var(--radius-lg);
-  padding: 20px 22px;
+  padding: 0;
 }
 
 .info-list {

@@ -25,6 +25,11 @@ import { STAFF_PERMISSIONS, permissionLabel } from '@/config/staffPermissions'
 import ShopLocationMap from '@/components/ShopLocationMap.vue'
 import { resolveImage } from '@/utils/image'
 import { getRole } from '@/utils/storage'
+import SubPage from '@/components/SubPage.vue'
+import { useSubPage } from '@/composables/useSubPage'
+
+// 新增/编辑、详情、重置码、封禁都是同一路由下的一层页面（?panel=form|detail|code|ban&id=xx）
+const { panel, panelId, openPanel, switchPanel, closePanel } = useSubPage()
 
 const route = useRoute()
 const router = useRouter()
@@ -70,7 +75,6 @@ const searchParams = reactive({
   pageSize: loadPageSize()
 })
 
-const dialogVisible = ref(false)
 const dialogType = ref('add')
 const formRef = ref()
 
@@ -219,10 +223,11 @@ const formNamePlaceholder = computed(() => {
 const handleAdd = () => {
   dialogType.value = 'add'
   resetForm()
-  dialogVisible.value = true
+  openPanel('form')
 }
 
-const handleEdit = (row) => {
+// 把一行的数据灌进编辑表单（编辑入口与「详情 → 编辑」共用）
+const fillEditForm = (row) => {
   dialogType.value = 'edit'
   form.id = row.id
   form.username = row.username
@@ -233,7 +238,11 @@ const handleEdit = (row) => {
   form.password = ''
   // 店员（merchantId 有值）：昵称填的是本人名字，表单那格叫「名称」
   form.merchantId = row.merchantId ?? null
-  dialogVisible.value = true
+}
+
+const handleEdit = (row) => {
+  fillEditForm(row)
+  openPanel('form', { id: row.id })
   formRef.value?.clearValidate()
 }
 
@@ -307,7 +316,7 @@ const handleSave = () => {
         await updateUser(form.id, payload)
         ElMessage.success('更新成功')
       }
-      dialogVisible.value = false
+      await closePanel()
       fetchList()
     } catch (e) {
       // 错误已由拦截器处理
@@ -329,11 +338,9 @@ const handleSizeChange = (size) => {
   fetchList()
 }
 
-// ===== 详情弹窗（三个角色列表共用一套）=====
+// ===== 详情页（三个角色列表共用一套）=====
 // 点「详情」先用手上的列表行立刻渲染（不转圈），再拉一次 /users/:id 把字段补全。
-// 列表接口也是同一个 stripSecret 出来的行，理论上一致；仍以后端详情为准，
-// 万一以后列表裁剪了字段，弹窗也不会半残。
-const detailVisible = ref(false)
+// 列表接口也是同一个 stripSecret 出来的行，理论上一致；仍以后端详情为准。
 const detailData = ref({})
 const detailLoading = ref(false)
 
@@ -342,42 +349,45 @@ const detailLoading = ref(false)
 const merchantSummary = ref(null)
 const merchantLoading = ref(false)
 
-const handleView = async (row) => {
-  detailData.value = { ...row }
+// 拉详情：fallback 是列表行（先渲染），再以后端详情补全；商家再补一份聚合数据
+const loadDetail = async (id, fallback = null) => {
+  if (fallback) detailData.value = { ...fallback }
   // 换一个人看详情时先把上一家的商家数据清掉，否则会闪一下别人的店铺名和数字
   merchantSummary.value = null
-  detailVisible.value = true
   detailLoading.value = true
-
-  // 商家还要一份聚合数据（店铺资料 / 经营数据 / 员工 / 入驻来源）。与基本资料
-  // 并行拉，两块各转各的圈；聚合这份失败只让商家区块空着，不影响基本资料展示
-  const isMerchantRow = row.role === 'merchant'
-  merchantLoading.value = isMerchantRow
-  // 商家才看得到注册码这一格，顺手带一次（内部有缓存，通常不会再发请求）
-  if (isMerchantRow) loadRegisterCode()
-  const merchantTask = isMerchantRow
-    ? getMerchantSummary(row.id)
-        .then((res) => {
-          if (res) merchantSummary.value = res
-        })
-        .catch(() => {
-          merchantSummary.value = null
-        })
-        .finally(() => {
-          merchantLoading.value = false
-        })
-    : Promise.resolve()
-
   try {
-    const res = await getUserInfo(row.id)
-    if (res) detailData.value = { ...row, ...res }
+    const res = await getUserInfo(id)
+    if (res) detailData.value = { ...(fallback || {}), ...res }
   } catch (e) {
     // 详情拉取失败就沿用列表数据，不打断查看
   } finally {
     detailLoading.value = false
   }
 
-  await merchantTask
+  // 商家还要一份聚合数据（店铺资料 / 经营数据 / 员工 / 入驻来源）。
+  // 失败只让商家区块空着，不影响基本资料展示
+  if (detailData.value.role !== 'merchant') {
+    merchantLoading.value = false
+    return
+  }
+  merchantLoading.value = true
+  // 商家才看得到注册码这一格，顺手带一次（内部有缓存，通常不会再发请求）
+  loadRegisterCode()
+  try {
+    const res = await getMerchantSummary(id)
+    if (res) merchantSummary.value = res
+  } catch (e) {
+    merchantSummary.value = null
+  } finally {
+    merchantLoading.value = false
+  }
+}
+
+const handleView = (row) => {
+  detailData.value = { ...row }
+  merchantSummary.value = null
+  openPanel('detail', { id: row.id })
+  loadDetail(row.id, row)
 }
 
 // 弹窗里不少字段可为 null（昵称/邮箱/生日/地区…），空值统一显示「—」
@@ -409,12 +419,13 @@ const registerMethodTag = (v) => (v ? REGISTER_METHOD[v]?.tag || 'info' : 'info'
 // 无头像时的字母占位
 const avatarText = (u) => String(u.nickname || u.username || '?').charAt(0).toUpperCase()
 
-// 从详情直接切到编辑：沿用这一行的数据，省得关掉再去列表里找
+// 从详情直接切到编辑：沿用这一行的数据，省得退回列表再找
 const handleEditFromDetail = () => {
   const row = detailData.value
   if (!row || !row.id) return
-  detailVisible.value = false
-  handleEdit(row)
+  fillEditForm(row)
+  switchPanel('form', { id: row.id })
+  formRef.value?.clearValidate()
 }
 
 // ===== 商家详情专属区块（仅 role=merchant 渲染，数据来自 merchant-summary）=====
@@ -575,7 +586,6 @@ const descCol = computed(() => (isNarrow.value ? 1 : 2))
 // （isSuperAdmin 定义在下方，computed 惰性求值，用到时已初始化）
 const canBan = computed(() => isSuperAdmin.value && currentRole.value === 'merchant')
 
-const banVisible = ref(false)
 const banSubmitting = ref(false)
 const banTarget = ref({})
 const banFormRef = ref()
@@ -658,7 +668,7 @@ const loadBanOnShelf = async (merchantId) => {
 const openBanDialog = (row) => {
   banTarget.value = row
   banForm.reason = ''
-  banVisible.value = true
+  openPanel('ban', { id: row.id })
   banFormRef.value?.clearValidate()
   loadBanOnShelf(row.id)
 }
@@ -679,7 +689,7 @@ const confirmBan = () => {
           ? `已封禁「${name}」，同时下架了 ${count} 件在架商品`
           : `已封禁「${name}」（该商家当前没有在架商品）`
       )
-      banVisible.value = false
+      await closePanel()
       fetchList()
     } catch (e) {
       // 错误提示已由拦截器弹出；弹窗保持打开，方便改完理由重试
@@ -766,7 +776,6 @@ const CODE_META = {
 
 const isSuperAdmin = computed(() => getRole() === 'admin')
 
-const codeVisible = ref(false)
 const codeLoading = ref(false)
 const codeValue = ref('')
 const codeEnabled = ref(false)
@@ -845,9 +854,8 @@ const loadRegisterCode = async () => {
   }
 }
 
-// 点「用户重置码」：打开弹窗并预载候选用户
+// 点「用户重置码」：打开整页并预载候选用户
 const handleOpenUserResetCode = () => {
-  codeVisible.value = true
   codeMessage.value = ''
   codeEnabled.value = false
   codeValue.value = ''
@@ -855,6 +863,7 @@ const handleOpenUserResetCode = () => {
   selectedUser.value = null
   targetUserId.value = null
   fetchUserOptions('')
+  openPanel('code')
 }
 
 // 生成完想换个人：退回选人态（已生成的码不回收，下次生成时后端会自动作废旧码）
@@ -938,6 +947,40 @@ watch(isOwnerFilter, () => {
   fetchList()
 })
 
+// 直接刷新 / 外部链接进来时按 URL 复原当前子页面
+const restorePanel = async () => {
+  if (!panel.value) return
+  if (panel.value === 'form') {
+    if (!panelId.value) {
+      dialogType.value = 'add'
+      resetForm()
+      return
+    }
+    const res = await getUserInfo(panelId.value).catch(() => null)
+    if (res) fillEditForm(res)
+    return
+  }
+  if (panel.value === 'detail' && panelId.value) {
+    loadDetail(panelId.value)
+    return
+  }
+  if (panel.value === 'ban' && panelId.value) {
+    const res = await getUserInfo(panelId.value).catch(() => null)
+    if (res) {
+      banTarget.value = res
+      loadBanOnShelf(res.id)
+    }
+    return
+  }
+  if (panel.value === 'code') {
+    codeMessage.value = ''
+    codeEnabled.value = false
+    codeValue.value = ''
+    codeTip.value = ''
+    fetchUserOptions('')
+  }
+}
+
 onMounted(() => {
   // 详情描述表的列数跟随视口变化（见 descCol）
   narrowMq = window.matchMedia(NARROW_MQ)
@@ -945,6 +988,7 @@ onMounted(() => {
   narrowMq.addEventListener('change', syncNarrow)
   // searchParams.role 初始化时就取了当前角色，这里只需要发一次请求
   fetchList()
+  restorePanel()
 })
 
 onUnmounted(() => {
@@ -955,8 +999,8 @@ onUnmounted(() => {
 
 <template>
   <div class="users-page">
-    <!-- 搜索栏 -->
-    <div class="toolbar">
+    <!-- 搜索栏（子页面打开时整体隐藏，列表状态保留在内存里） -->
+    <div v-show="!panel" class="toolbar">
       <div class="search-group">
         <!-- 三个列表的结构完全一样，这里标一下当前是哪一类，切过去不至于看错 -->
         <el-tag :type="currentRoleTagType" effect="plain" round class="role-chip">
@@ -996,7 +1040,7 @@ onUnmounted(() => {
     </div>
 
     <!-- 数据表格 -->
-    <div class="table-wrapper">
+    <div v-show="!panel" class="table-wrapper">
       <el-table
         v-loading="loading"
         :data="tableData"
@@ -1161,25 +1205,17 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- 新增/编辑 弹窗 -->
-    <el-dialog
-      v-model="dialogVisible"
-      width="560px"
-      :close-on-click-modal="false"
-      align-center
-      class="user-dialog"
+    <!-- 新增/编辑（整页，不再是弹窗） -->
+    <SubPage
+      v-if="panel === 'form'"
+      :title="dialogType === 'add' ? '新增用户' : '编辑用户'"
+      :subtitle="dialogType === 'add' ? '填写账号资料并分配角色' : '修改账号资料，或重置登录密码'"
+      @back="closePanel"
     >
-      <template #header>
-        <div class="dialog-header">
-          <span class="dialog-bar"></span>
-          <div class="dialog-titles">
-            <h3>{{ dialogType === 'add' ? '新增用户' : '编辑用户' }}</h3>
-            <p>{{ dialogType === 'add' ? '填写账号资料并分配角色' : '修改账号资料，或重置登录密码' }}</p>
-          </div>
-          <el-tag :type="userRoleTagType(form.role)" effect="light" size="small">
-            {{ userRoleLabel(form.role) }}
-          </el-tag>
-        </div>
+      <template #badge>
+        <el-tag :type="userRoleTagType(form.role)" effect="light" size="small">
+          {{ userRoleLabel(form.role) }}
+        </el-tag>
       </template>
       <el-form
         ref="formRef"
@@ -1231,7 +1267,7 @@ onUnmounted(() => {
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button class="dialog-btn" @click="dialogVisible = false">取消</el-button>
+        <el-button class="dialog-btn" @click="closePanel">取消</el-button>
         <el-button
           class="dialog-btn"
           type="primary"
@@ -1239,34 +1275,28 @@ onUnmounted(() => {
           @click="handleSave"
         >{{ dialogType === 'add' ? '确认新增' : '保存修改' }}</el-button>
       </template>
-    </el-dialog>
+    </SubPage>
 
-    <!-- 用户详情弹窗（普通用户 / 商家 / 管理员三个列表共用） -->
-    <el-dialog
-      v-model="detailVisible"
-      width="680px"
-      align-center
-      class="user-dialog detail-dialog"
+    <!-- 用户详情（整页；普通用户 / 商家 / 管理员三个列表共用） -->
+    <SubPage
+      v-if="panel === 'detail'"
+      :title="isMerchantDetail ? '商家详情' : '用户详情'"
+      :subtitle="isMerchantDetail ? '店铺资料、经营数据、码与账号信息' : '账号资料与最近活动记录'"
+      :loading="detailLoading"
+      @back="closePanel"
     >
-      <template #header>
-        <div class="dialog-header">
-          <span class="dialog-bar"></span>
-          <div class="dialog-titles">
-            <h3>{{ isMerchantDetail ? '商家详情' : '用户详情' }}</h3>
-            <p>{{ isMerchantDetail ? '店铺资料、经营数据、码与账号信息' : '账号资料与最近活动记录' }}</p>
-          </div>
-          <el-tag
-            v-if="detailData.role"
-            :type="userRoleTagType(detailData.role)"
-            effect="light"
-            size="small"
-          >
-            {{ userRoleLabel(detailData.role) }}
-          </el-tag>
-        </div>
+      <template #badge>
+        <el-tag
+          v-if="detailData.role"
+          :type="userRoleTagType(detailData.role)"
+          effect="light"
+          size="small"
+        >
+          {{ userRoleLabel(detailData.role) }}
+        </el-tag>
       </template>
 
-      <div v-loading="detailLoading" class="detail-body">
+      <div class="detail-body">
         <!-- 概览卡：一眼看清是谁、什么状态 -->
         <div class="user-card">
           <el-avatar :size="52" :src="detailData.avatar" class="user-avatar">
@@ -1570,8 +1600,22 @@ onUnmounted(() => {
                   <span>{{ dash(mch.application.shopName) }}</span>
                   <span class="apply-label">主营类目</span>
                   <span>{{ dash(mch.application.category) }}</span>
-                  <span class="apply-label">实名</span>
-                  <span>{{ dash(mch.application.realName) }}</span>
+                  <span class="apply-label">信用代码</span>
+                  <span class="mono-text">{{ dash(mch.application.creditCode) }}</span>
+                  <span class="apply-label">店铺地址</span>
+                  <span>{{ dash(mch.application.shopAddress) }}</span>
+                  <span class="apply-label">营业执照</span>
+                  <span>
+                    <el-image
+                      v-if="mch.application.businessLicense"
+                      :src="mch.application.businessLicense"
+                      :preview-src-list="[mch.application.businessLicense]"
+                      fit="cover"
+                      class="apply-license"
+                      preview-teleported
+                    />
+                    <span v-else class="muted-text">—</span>
+                  </span>
                   <span class="apply-label">联系人</span>
                   <span>{{ dash(mch.application.contactName) }} · {{ dash(mch.application.phone) }}</span>
                   <span class="apply-label">专属注册码</span>
@@ -1687,30 +1731,22 @@ onUnmounted(() => {
       </div>
 
       <template #footer>
-        <el-button class="dialog-btn" @click="detailVisible = false">关闭</el-button>
+        <el-button class="dialog-btn" @click="closePanel">返回列表</el-button>
         <el-button class="dialog-btn" type="primary" :icon="Edit" @click="handleEditFromDetail">
           {{ isMerchantDetail ? '编辑该商家' : '编辑该用户' }}
         </el-button>
       </template>
-    </el-dialog>
+    </SubPage>
 
-    <!-- 用户重置码弹窗（原先共用这套结构的「商家注册码」已挪进商家详情里） -->
-    <el-dialog
-      v-model="codeVisible"
-      width="440px"
-      align-center
-      class="user-dialog code-dialog"
+    <!-- 用户重置码（整页；「商家注册码」已挪进商家详情里） -->
+    <SubPage
+      v-if="panel === 'code'"
+      :title="CODE_META.title"
+      :subtitle="CODE_META.subtitle"
+      :loading="codeLoading"
+      @back="closePanel"
     >
-      <template #header>
-        <div class="dialog-header">
-          <span class="dialog-bar"></span>
-          <div class="dialog-titles">
-            <h3>{{ CODE_META.title }}</h3>
-            <p>{{ CODE_META.subtitle }}</p>
-          </div>
-        </div>
-      </template>
-      <div v-loading="codeLoading" class="code-body">
+      <div class="code-body">
         <!-- 已生成：展示这串一次性码 -->
         <template v-if="codeEnabled">
           <div class="code-box">
@@ -1764,7 +1800,7 @@ onUnmounted(() => {
         />
       </div>
       <template #footer>
-        <el-button class="dialog-btn" @click="codeVisible = false">关闭</el-button>
+        <el-button class="dialog-btn" @click="closePanel">关闭</el-button>
         <el-button
           class="dialog-btn"
           type="primary"
@@ -1772,26 +1808,15 @@ onUnmounted(() => {
           @click="handleCopyCode"
         >{{ CODE_META.copyLabel }}</el-button>
       </template>
-    </el-dialog>
+    </SubPage>
 
-    <!-- 封禁弹窗（仅管理员，理由必填） -->
-    <el-dialog
-      v-model="banVisible"
-      width="480px"
-      :close-on-click-modal="false"
-      align-center
-      class="user-dialog ban-dialog"
+    <!-- 封禁（整页；仅管理员，理由必填） -->
+    <SubPage
+      v-if="panel === 'ban'"
+      title="封禁商家"
+      subtitle="封禁后该账号无法登录商家端，其在架商品会被一并下架（解封时自动恢复）"
+      @back="closePanel"
     >
-      <template #header>
-        <div class="dialog-header">
-          <span class="dialog-bar ban-bar"></span>
-          <div class="dialog-titles">
-            <h3>封禁商家</h3>
-            <p>封禁后该账号无法登录商家端，其在架商品会被一并下架（解封时自动恢复）</p>
-          </div>
-        </div>
-      </template>
-
       <div class="ban-body">
         <div class="ban-target">
           <span class="ban-target-name">{{ banTarget.username }}</span>
@@ -1842,7 +1867,7 @@ onUnmounted(() => {
       </div>
 
       <template #footer>
-        <el-button class="dialog-btn" @click="banVisible = false">取消</el-button>
+        <el-button class="dialog-btn" @click="closePanel">取消</el-button>
         <el-button
           class="dialog-btn"
           type="danger"
@@ -1850,7 +1875,7 @@ onUnmounted(() => {
           @click="confirmBan"
         >确认封禁</el-button>
       </template>
-    </el-dialog>
+    </SubPage>
   </div>
 </template>
 
@@ -1932,48 +1957,11 @@ onUnmounted(() => {
   margin-top: 20px;
 }
 
-/* ===== 弹窗美化 ===== */
-:global(.user-dialog) {
-  border-radius: 16px;
-  overflow: hidden;
-}
-
+/* ===== 表单 / 详情内容 ===== */
 .user-form {
+  /* 整页后输入框会一路拉到卡片右边，超宽屏下输入框长得没法读，收个宽度 */
+  max-width: 760px;
   padding-right: 4px;
-}
-
-/* 弹窗标题栏 */
-.dialog-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.dialog-bar {
-  width: 4px;
-  height: 34px;
-  border-radius: 2px;
-  background: linear-gradient(180deg, #409eff, #2563eb);
-  flex-shrink: 0;
-}
-
-.dialog-titles {
-  flex: 1;
-  min-width: 0;
-}
-
-.dialog-titles h3 {
-  margin: 0 0 4px;
-  font-size: var(--app-fs-lg);
-  font-weight: 600;
-  color: #1f2937;
-}
-
-.dialog-titles p {
-  margin: 0;
-  font-size: var(--app-fs-xs);
-  color: #909399;
-  line-height: 1.4;
 }
 
 /* 分组标题 */
@@ -2071,22 +2059,8 @@ onUnmounted(() => {
   gap: 12px;
 }
 
-/* ===== 用户详情弹窗 ===== */
-:global(.detail-dialog) {
-  border-radius: 16px;
-  overflow: hidden;
-}
-
-/* 弹窗宽（620px）在手机上会顶穿屏幕，用 max-width 收住
-   —— 不覆盖 width，只是给它设个上限，编辑弹窗同样受益 */
-:global(.el-dialog.user-dialog) {
-  max-width: calc(100vw - 32px);
-}
-
+/* ===== 用户详情 ===== */
 .detail-body {
-  /* 同订单详情：超高只在弹窗内部滚动，别把「关闭」推到看不见的地方 */
-  max-height: 62vh;
-  overflow-y: auto;
   padding-right: 4px;
 }
 
@@ -2211,6 +2185,9 @@ onUnmounted(() => {
 /* ===== 用户重置码弹窗 ===== */
 .code-body {
   min-height: 96px;
+  /* 整页后选择框会拉到 1100px 宽，像根横条；收窄并居中，成组更像「一件事」 */
+  max-width: 560px;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2313,16 +2290,12 @@ onUnmounted(() => {
   }
 }
 
-/* ===== 封禁弹窗 / 详情里的封禁记录 ===== */
-/* 标题竖条换成警示红，与「确认封禁」按钮呼应 */
-.ban-bar {
-  background: linear-gradient(180deg, #ff9494, #f56c6c);
-}
-
+/* ===== 封禁页 / 详情里的封禁记录 ===== */
 .ban-body {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  max-width: 640px;
 }
 
 /* 再报一次「这次封的是谁」：从表格点进来容易看串行 */
@@ -2810,6 +2783,19 @@ onUnmounted(() => {
   font-size: var(--app-fs-sm);
   font-weight: 600;
   color: #303133;
+}
+
+/* 信用代码等定长字符串：等宽字体更好核对 */
+.mono-text {
+  font-family: 'SFMono-Regular', Consolas, Menlo, monospace;
+}
+
+/* 入驻来源里的营业执照缩略图：点开可看大图 */
+.apply-license {
+  width: 96px;
+  height: 64px;
+  border-radius: 6px;
+  cursor: zoom-in;
 }
 
 .apply-link {

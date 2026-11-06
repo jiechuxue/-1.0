@@ -180,7 +180,7 @@ onBeforeUnmount(() => {
   width: 3px;
   height: 16px;
   border-radius: 2px;
-  background: linear-gradient(180deg, #4facfe, #2f80ed);
+  background: linear-gradient(180deg, #60a5fa, #2563eb);
 }
 
 .sales-tools {

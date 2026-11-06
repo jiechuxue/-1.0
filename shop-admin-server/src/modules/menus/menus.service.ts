@@ -5,7 +5,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import * as bcrypt from 'bcryptjs';
 import { Menu } from './entities/menu.entity';
 import { User } from '../users/entities/user.entity';
@@ -45,7 +45,195 @@ export class MenusService implements OnModuleInit {
     if (count === 0) {
       await this.seed(this.DEFAULT_MENUS);
     }
+    // 种子只播一次，老库不会因为 DEFAULT_MENUS 变了就自动多出菜单 ——
+    // 后来新增的默认入口（如「分类管理」）单独补，见方法内注释
+    await this.ensureNewDefaultMenus();
+    await this.ensureMenuGroup({
+      groupLabel: '审核管理',
+      icon: 'notebook',
+      paths: [
+        '/admin/merchant-applications',
+        '/admin/unban-applications',
+        '/admin/real-name-verifications',
+      ],
+      afterLabel: '用户管理',
+    });
+    await this.ensureMenuGroup({
+      groupLabel: '运营管理',
+      icon: 'operation',
+      paths: ['/admin/home-settings', '/admin/flash-sale'],
+      afterLabel: '商品管理',
+    });
+    await this.ensureHomeSettingsMenus();
     await this.seedCustomerServiceAccount();
+  }
+
+  /**
+   * 给已经播过种的老库补上「后来才加进默认菜单表」的节点。
+   *
+   * 只处理 path 明确、且父级也在的补充项：
+   * 如果管理员把「系统管理」删了或改了名，这里就不硬塞 —— 尊重人家的配置，
+   * 需要的话自己去「菜单管理」里加。
+   *
+   * ⚠ 副作用：这类补充项是「按 path 判重」的，所以管理员**主动删掉**它们之后，
+   *   下次重启服务还会被补回来（相当于「恢复缺失的默认入口」）。
+   *   真要永久去掉，得在「菜单管理」里把它设为隐藏（visible=false），隐藏是保留行、不会被重建。
+   */
+  private async ensureNewDefaultMenus() {
+    const additions: { label: string; path: string; parentLabel: string }[] = [
+      { label: '分类管理', path: '/admin/categories', parentLabel: '系统管理' },
+    ];
+
+    for (const item of additions) {
+      const existed = await this.menuRepository.findOne({ where: { path: item.path } });
+      if (existed) continue;
+
+      const parent = await this.menuRepository.findOne({
+        where: { label: item.parentLabel, parentId: IsNull() },
+      });
+      if (!parent) continue;
+
+      const last = await this.menuRepository.findOne({
+        where: { parentId: parent.id },
+        order: { sort: 'DESC' },
+      });
+      await this.menuRepository.save(
+        this.menuRepository.create({
+          label: item.label,
+          path: item.path,
+          parentId: parent.id,
+          icon: null,
+          sort: (last?.sort ?? 0) + 1,
+          visible: true,
+        }),
+      );
+    }
+  }
+
+  /**
+   * 把若干叶子菜单挂到指定的顶层分组下：分组不存在就新建，插在 afterLabel 之后。
+   *
+   * 菜单只播一次种，改 DEFAULT_MENUS 不会动到已有行，所以新增分组统一走这里；
+   * 结构已经是目标形态时什么都不做，重启多少次都不会变。
+   */
+  private async ensureMenuGroup(opts: {
+    groupLabel: string;
+    icon: string;
+    paths: string[];
+    afterLabel: string;
+  }) {
+    const leaves: Menu[] = [];
+    for (const path of opts.paths) {
+      const row = await this.menuRepository.findOne({ where: { path } });
+      if (row) leaves.push(row);
+    }
+    // 全新库交给 DEFAULT_MENUS；叶子被管理员删光就不硬造一个空分组
+    if (!leaves.length) return;
+
+    let group = await this.menuRepository.findOne({
+      where: { label: opts.groupLabel, parentId: IsNull() },
+    });
+
+    if (!group) {
+      group = await this.menuRepository.save(
+        this.menuRepository.create({
+          label: opts.groupLabel,
+          path: null,
+          icon: opts.icon,
+          parentId: null,
+          sort: 0,
+          visible: true,
+        }),
+      );
+      // 顶层整体重排：新分组插到 afterLabel 之后，其余顺延，避免 sort 撞车
+      const topRows = await this.menuRepository.find({
+        where: { parentId: IsNull() },
+        order: { sort: 'ASC' },
+      });
+      const ordered = topRows.filter((row) => row.id !== group!.id);
+      const afterIndex = ordered.findIndex((row) => row.label === opts.afterLabel);
+      if (afterIndex === -1) ordered.push(group);
+      else ordered.splice(afterIndex + 1, 0, group);
+      for (let i = 0; i < ordered.length; i++) {
+        await this.menuRepository.update(ordered[i].id, { sort: i });
+      }
+    }
+
+    // 三个叶子挂到新分组下；已在组里且顺序正确时不产生任何写操作
+    for (let i = 0; i < leaves.length; i++) {
+      const row = leaves[i];
+      if (row.parentId === group.id && row.sort === i) continue;
+      await this.menuRepository.update(row.id, { parentId: group.id, sort: i });
+    }
+  }
+
+  /**
+   * 首页运营内部原本是一个页面里的三个版块，这里拆成三个独立入口：
+   * 热销榜 / 新品发售 / 轮播图（各自带 ?tab= 参数，页面只渲染对应版块）。
+   *
+   * 老库的「首页运营」是单个叶子，直接改造成「热销榜」，避免留下重复入口；
+   * 只在首次迁移时重排组内顺序，之后尊重管理员自己的排序。
+   */
+  private async ensureHomeSettingsMenus() {
+    const group = await this.menuRepository.findOne({
+      where: { label: '运营管理', parentId: IsNull() },
+    });
+    if (!group) return;
+
+    const items = [
+      { label: '热销榜', path: '/admin/home-settings?tab=hot' },
+      { label: '新品发售', path: '/admin/home-settings?tab=new' },
+      { label: '轮播图', path: '/admin/home-settings?tab=carousel' },
+    ];
+
+    let changed = false;
+
+    // 老入口 /admin/home-settings 改造成「热销榜」，路径换了但 id 不变
+    const legacy = await this.menuRepository.findOne({
+      where: { path: '/admin/home-settings' },
+    });
+    if (legacy) {
+      await this.menuRepository.update(legacy.id, {
+        label: items[0].label,
+        path: items[0].path,
+      });
+      changed = true;
+    }
+
+    const rows: Menu[] = [];
+    for (const item of items) {
+      let row = await this.menuRepository.findOne({ where: { path: item.path } });
+      if (!row) {
+        row = await this.menuRepository.save(
+          this.menuRepository.create({
+            label: item.label,
+            path: item.path,
+            parentId: group.id,
+            icon: null,
+            sort: 0,
+            visible: true,
+          }),
+        );
+        changed = true;
+      } else if (row.parentId !== group.id) {
+        await this.menuRepository.update(row.id, { parentId: group.id });
+        changed = true;
+      }
+      rows.push(row);
+    }
+
+    if (!changed) return;
+
+    // 三个版块排在组内最前，其余（限时秒杀）顺延
+    const siblings = await this.menuRepository.find({
+      where: { parentId: group.id },
+      order: { sort: 'ASC' },
+    });
+    const others = siblings.filter((row) => !rows.some((item) => item.id === row.id));
+    const ordered = [...rows, ...others];
+    for (let i = 0; i < ordered.length; i++) {
+      await this.menuRepository.update(ordered[i].id, { sort: i });
+    }
   }
 
   /**
@@ -78,12 +266,14 @@ export class MenusService implements OnModuleInit {
     { path: '/admin/dashboard' }, // 仪表盘
     { label: '消息中心' },
     { label: '售后管理' },
-    // 商品管理分组按「子项逐个授」而非整组：只授 4 个子项，商品列表自然被剔除。
-    { path: '/admin/home-settings' }, // 首页运营
+    // 商品/运营分组按「子项逐个授」而非整组：只授这几个子项，商品列表自然被剔除。
+    { path: '/admin/home-settings?tab=hot' }, // 热销榜
+    { path: '/admin/home-settings?tab=new' }, // 新品发售
+    { path: '/admin/home-settings?tab=carousel' }, // 轮播图
     { path: '/admin/flash-sale' }, // 限时秒杀
     { path: '/admin/reviews' }, // 评价管理
     { path: '/admin/brands' }, // 品牌管理
-    // 用户管理同理：只授这 3 个叶子，普通用户/商家/店员管理/管理员不在集合里、不会带出。
+    // 审核管理与用户管理分开：授这一组即带出三条申请类入口
     { path: '/admin/merchant-applications' }, // 商家申请
     { path: '/admin/unban-applications' }, // 解禁申请
     { path: '/admin/real-name-verifications' }, // 实名认证
@@ -323,6 +513,12 @@ export class MenusService implements OnModuleInit {
         { label: '商家', path: '/admin/users?role=merchant&isOwner=true' },
         { label: '店员管理', path: '/admin/users?role=merchant&isOwner=false' },
         { label: '管理员', path: '/admin/users?role=admin' },
+      ],
+    },
+    {
+      label: '审核管理',
+      icon: 'notebook',
+      children: [
         { label: '商家申请', path: '/admin/merchant-applications' },
         { label: '解禁申请', path: '/admin/unban-applications' },
         { label: '实名认证', path: '/admin/real-name-verifications' },
@@ -332,11 +528,19 @@ export class MenusService implements OnModuleInit {
       label: '商品管理',
       icon: 'goods',
       children: [
-        { label: '首页运营', path: '/admin/home-settings' },
-        { label: '限时秒杀', path: '/admin/flash-sale' },
         { label: '商品列表', path: '/admin/products' },
         { label: '评价管理', path: '/admin/reviews' },
         { label: '品牌管理', path: '/admin/brands' },
+      ],
+    },
+    {
+      label: '运营管理',
+      icon: 'operation',
+      children: [
+        { label: '热销榜', path: '/admin/home-settings?tab=hot' },
+        { label: '新品发售', path: '/admin/home-settings?tab=new' },
+        { label: '轮播图', path: '/admin/home-settings?tab=carousel' },
+        { label: '限时秒杀', path: '/admin/flash-sale' },
       ],
     },
     {
@@ -369,7 +573,10 @@ export class MenusService implements OnModuleInit {
     {
       label: '系统管理',
       icon: 'setting',
-      children: [{ label: '菜单管理', path: '/admin/menus' }],
+      children: [
+        { label: '分类管理', path: '/admin/categories' },
+        { label: '菜单管理', path: '/admin/menus' },
+      ],
     },
   ];
 }

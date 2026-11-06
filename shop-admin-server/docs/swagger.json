@@ -3364,6 +3364,162 @@
         ]
       }
     },
+    "/api/categories": {
+      "get": {
+        "description": "只返回启用的分类；withCount=1 时附带每个分类下的商品件数",
+        "operationId": "CategoriesController_tree",
+        "parameters": [
+          {
+            "name": "withCount",
+            "required": false,
+            "in": "query",
+            "description": "是否统计商品件数",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "分类树（公开）",
+        "tags": [
+          "Categories"
+        ]
+      },
+      "post": {
+        "operationId": "CategoriesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCategoryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "summary": "新增分类（一级，或挂在某个一级下做二级）",
+        "tags": [
+          "Categories"
+        ]
+      }
+    },
+    "/api/categories/admin/tree": {
+      "get": {
+        "operationId": "CategoriesController_adminTree",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "管理端分类树（含停用项与商品件数）",
+        "tags": [
+          "Categories"
+        ]
+      }
+    },
+    "/api/categories/{id}": {
+      "patch": {
+        "description": "改名时默认同步更新商品上的分类名（syncProducts=false 可关闭）",
+        "operationId": "CategoriesController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCategoryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "修改分类",
+        "tags": [
+          "Categories"
+        ]
+      },
+      "delete": {
+        "description": "有子分类时拒绝；有商品占用时需 force=1（商品会被摘掉该分类）",
+        "operationId": "CategoriesController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "force",
+            "required": false,
+            "in": "query",
+            "description": "有商品占用时强制删除",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "删除分类",
+        "tags": [
+          "Categories"
+        ]
+      }
+    },
     "/api/orders": {
       "post": {
         "description": "创建一个新的订单，需包含商家ID、用户ID、商品ID",
@@ -6354,16 +6510,26 @@
           "contactName": {
             "type": "string",
             "maxLength": 20,
-            "description": "联系人姓名（与实名同义；前端「联系人」一项走 realName 字段，缺省时服务端用实名顶上）",
+            "description": "联系人姓名（只用于日常联系，不再作为实名）",
             "example": "张三"
           },
-          "realName": {
+          "creditCode": {
             "type": "string",
-            "minLength": 2,
-            "maxLength": 20,
-            "pattern": "^[\\u4e00-\\u9fa5a-zA-Z·\\s]+$",
-            "description": "实名（开店主体本人；前端不再单独收集，不传时服务端用联系人顶上）",
-            "example": "张三"
+            "pattern": "^[0-9A-Z]{18}$",
+            "description": "统一社会信用代码（18 位，营业执照上的代码）",
+            "example": "91330106MA2B7XYZ1K"
+          },
+          "shopAddress": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "店铺地址（省市区 + 详细地址）",
+            "example": "浙江省杭州市西湖区文三路 90 号"
+          },
+          "businessLicense": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "营业执照图片地址（上传后返回的完整 URL）",
+            "example": "http://127.0.0.1:3000/uploads/license-01.jpg"
           },
           "phone": {
             "type": "string",
@@ -7364,6 +7530,87 @@
         "required": [
           "status"
         ]
+      },
+      "CreateCategoryDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 50,
+            "description": "分类名（同级唯一）",
+            "example": "手机数码"
+          },
+          "parentId": {
+            "type": "number",
+            "nullable": true,
+            "description": "父分类 id（不传表示一级分类）",
+            "example": 1
+          },
+          "icon": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "图标名（一级分类用，Element Plus 图标组件名）"
+          },
+          "sort": {
+            "type": "number",
+            "minimum": 0,
+            "description": "排序值，越小越前（不传排到最后）",
+            "example": 10
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200,
+            "description": "备注说明",
+            "example": "手机、平板、穿戴等数码产品"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "UpdateCategoryDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 50,
+            "description": "分类名（同级唯一）",
+            "example": "手机数码"
+          },
+          "parentId": {
+            "type": "number",
+            "nullable": true,
+            "description": "父分类 id（null = 改为一级）"
+          },
+          "icon": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "图标名（一级分类用）"
+          },
+          "sort": {
+            "type": "number",
+            "minimum": 0,
+            "description": "排序值，越小越前"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "是否启用"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200,
+            "description": "备注说明"
+          },
+          "syncProducts": {
+            "type": "boolean",
+            "description": "改名时同步更新商品上的分类名（默认 true）",
+            "example": true
+          }
+        }
       },
       "OrderItemDto": {
         "type": "object",

@@ -26,6 +26,7 @@ import { RealNameVerificationsModule } from './modules/real-name-verifications/r
 import { UnbanApplicationsModule } from './modules/unban-applications/unban-applications.module';
 import { ProductReportsModule } from './modules/product-reports/product-reports.module';
 import { BrandsModule } from './modules/brands/brands.module';
+import { CategoriesModule } from './modules/categories/categories.module';
 import { MenusModule } from './modules/menus/menus.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 
@@ -71,6 +72,7 @@ import { DashboardModule } from './modules/dashboard/dashboard.module';
     AddressModule,
     ProductsModule,
     BrandsModule,
+    CategoriesModule,
     OrdersModule,
     AfterSalesModule,
     CartModule,

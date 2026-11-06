@@ -24,7 +24,7 @@ import {
   Picture,
   Clock,
   CopyDocument,
-  InfoFilled
+  Warning
 } from '@element-plus/icons-vue'
 import {
   getAfterSaleList,
@@ -656,7 +656,7 @@ onMounted(fetchList)
       class="process-dialog"
     >
       <div v-if="actionTip" class="process-tip">
-        <el-icon class="process-tip__icon"><InfoFilled /></el-icon>
+        <el-icon class="process-tip__icon"><Warning /></el-icon>
         <span>{{ actionTip }}</span>
       </div>
       <el-form label-position="top">

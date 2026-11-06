@@ -5,7 +5,7 @@
 // 所以调用方取业务数据要写 res.data（与 api/order.js 那批保持一致）。
 import request from '@/utils/request'
 
-// 提交入驻申请：{ shopName, contactName, phone, category, intro? }
+// 提交入驻申请：{ shopName, contactName, phone, creditCode, shopAddress, businessLicense, category, intro? }
 export const applyMerchant = (data) => {
   return request.post('/merchant-applications', data)
 }

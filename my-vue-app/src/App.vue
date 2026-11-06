@@ -23,9 +23,9 @@ body {
     'Hiragino Sans GB', 'Microsoft YaHei', Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  /* 比原来的 #f0f2f5 更柔和、略偏冷的底色，和认证页的深靛蓝同源 */
-  background: #f3f6fb;
-  color: #16233a;
+  /* 白蓝体系：冷白蓝底色打底，白色表面浮在其上 */
+  background: var(--bg);
+  color: var(--t-1);
 }
 
 ::-webkit-scrollbar {
@@ -43,6 +43,6 @@ body {
   background: rgba(125, 139, 158, 0.55);
 }
 .el-menu::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.16);
 }
 </style>
